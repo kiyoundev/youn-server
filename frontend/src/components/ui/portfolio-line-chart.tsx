@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { CartesianGrid, Line, LineChart, ReferenceDot, ReferenceLine, XAxis, YAxis, type MouseHandlerDataParam } from "recharts";
+import { CartesianGrid, Label, Line, LineChart, ReferenceDot, ReferenceLine, XAxis, YAxis, type MouseHandlerDataParam } from "recharts";
 import { ChartContainer, ChartTooltip, type ChartConfig } from "@/components/ui/chart";
 
 export interface PortfolioChartPoint {
@@ -50,18 +50,20 @@ function ReferenceValueLabel({ viewBox, value }: ReferenceValueLabelProps) {
   );
 }
 
-/** "Jul 31, 2026 12:05 PM" for intraday points, "Jul 31, 2026" for daily+ points. */
-function formatHoverLabel(dateStr: string): string {
+/** "Jul 31, 2026 12:05 PM" for intraday points, "12:05 PM" when every point
+ * in the series falls on the same calendar day (1D — the date would just
+ * repeat on every hover), "Jul 31, 2026" for daily+ points. */
+function formatHoverLabel(dateStr: string, omitDate: boolean): string {
   // Backend intraday timestamps are space-separated ("2026-11-10 09:30:00-05:00",
   // Python's default str(datetime)), never "T" — a plain date has no space at
   // all. Checking for "T" here always missed, appending a bogus "T00:00:00"
   // onto an already-complete timestamp and producing an Invalid Date.
   const hasTime = dateStr.includes(" ");
   const d = new Date(hasTime ? dateStr : `${dateStr}T00:00:00`);
+  const timePart = hasTime ? d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) : null;
+  if (hasTime && omitDate) return timePart as string;
   const datePart = d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
-  if (!hasTime) return datePart;
-  const timePart = d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
-  return `${datePart} ${timePart}`;
+  return timePart ? `${datePart} ${timePart}` : datePart;
 }
 
 function PortfolioLineChart<T extends PortfolioChartPoint>({
@@ -99,6 +101,11 @@ function PortfolioLineChart<T extends PortfolioChartPoint>({
   const lineColor = activePoint ? colorAt(activePoint.value) : SUCCESS;
   const hoverFraction = hoverIndex !== null && data.length > 1 ? hoverIndex / (data.length - 1) : null;
   const gradientId = "portfolioLineHoverGradient";
+  // True for 1D (the only range this chart ever gets intraday timestamps
+  // for — 1W's own points are daily/collapsed, see portfolio_history.py) —
+  // checked from the data itself rather than assumed, so a hover label never
+  // silently drops the date on a series that actually spans multiple days.
+  const allSameDay = data.length > 0 && data.every((d) => d.date.slice(0, 10) === data[0].date.slice(0, 10));
 
   return (
     <ChartContainer config={chartConfig} className={className} style={{ height, width: "100%" }} data-slot="portfolio-line-chart">
@@ -138,7 +145,20 @@ function PortfolioLineChart<T extends PortfolioChartPoint>({
             x={hoverPoint.date}
             stroke="var(--muted-foreground)"
             strokeWidth={1}
-            label={{ value: formatHoverLabel(hoverPoint.date), position: "top", fill: "var(--foreground)", fontSize: 12 }}
+            label={
+              <Label
+                value={formatHoverLabel(hoverPoint.date, allSameDay)}
+                position="top"
+                fill="var(--foreground)"
+                fontSize={12}
+                // recharts always centers a "top" label on the line (textAnchor:
+                // "middle"), which clips against the chart's 12px margin near
+                // either edge. An explicit textAnchor overrides that default
+                // without moving x — "start"/"end" grow the text only into the
+                // plot area, never past the margin.
+                textAnchor={hoverIndex === 0 ? "start" : hoverIndex === data.length - 1 ? "end" : "middle"}
+              />
+            }
           />
         )}
         {hoverPoint && <ReferenceDot x={hoverPoint.date} y={hoverPoint.value} r={4} fill={colorAt(hoverPoint.value)} stroke="none" />}

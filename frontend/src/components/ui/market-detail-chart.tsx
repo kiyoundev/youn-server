@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { CartesianGrid, Line, LineChart, ReferenceDot, ReferenceLine, XAxis, YAxis, type MouseHandlerDataParam } from "recharts";
+import { CartesianGrid, Label, Line, LineChart, ReferenceDot, ReferenceLine, XAxis, YAxis, type MouseHandlerDataParam } from "recharts";
 import { ChartContainer, ChartTooltip, type ChartConfig } from "@/components/ui/chart";
 
 export interface ChartPoint {
@@ -51,17 +51,21 @@ function ReferencePriceLabel({ viewBox, value }: ReferencePriceLabelProps) {
   );
 }
 
-/** "Jul 31, 2026 12:05 PM ET" for intraday points, "Jul 31, 2026" for daily+ points. */
-function formatHoverLabel(dateStr: string): string {
+/** "Jul 31, 2026 12:05 PM ET" for intraday points, "12:05 PM ET" when every
+ * point in the series falls on the same calendar day (1D — the date would
+ * just repeat on every hover; 1W's own points are genuinely multi-day
+ * hourly bars, so it keeps the date), "Jul 31, 2026" for daily+ points. */
+function formatHoverLabel(dateStr: string, omitDate: boolean): string {
   // Backend intraday timestamps are space-separated ("2026-11-10 09:30:00-05:00",
   // Python's default str(datetime)), never "T" — a plain date has no space at
   // all. Checking for "T" here always missed, appending a bogus "T00:00:00"
   // onto an already-complete timestamp and producing an Invalid Date.
   const hasTime = dateStr.includes(" ");
   const d = new Date(hasTime ? dateStr : `${dateStr}T00:00:00`);
-  const datePart = d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
-  if (!hasTime) return datePart;
+  if (!hasTime) return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
   const timePart = d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+  if (omitDate) return `${timePart} ET`;
+  const datePart = d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
   return `${datePart} ${timePart} ET`;
 }
 
@@ -98,6 +102,10 @@ function MarketDetailChart({ data, avgCost, avgCostDate, isPositive, height = 26
   const lineColor = activePoint ? colorAt(activePoint.value) : statusVar;
   const hoverFraction = hoverIndex !== null && data.length > 1 ? hoverIndex / (data.length - 1) : null;
   const gradientId = "marketDetailHoverGradient";
+  // True for 1D; false for 1W even though it's also intraday — 1W's hourly
+  // bars genuinely span several calendar days (checked from the data
+  // itself, not assumed, so a multi-day series never silently drops its date).
+  const allSameDay = data.length > 0 && data.every((d) => d.date.slice(0, 10) === data[0].date.slice(0, 10));
 
   return (
     <ChartContainer config={chartConfig} className={className} style={{ height, width: "100%" }} data-slot="market-detail-chart">
@@ -139,7 +147,20 @@ function MarketDetailChart({ data, avgCost, avgCostDate, isPositive, height = 26
             x={hoverPoint.date}
             stroke="var(--muted-foreground)"
             strokeWidth={1}
-            label={{ value: formatHoverLabel(hoverPoint.date), position: "top", fill: "var(--foreground)", fontSize: 12 }}
+            label={
+              <Label
+                value={formatHoverLabel(hoverPoint.date, allSameDay)}
+                position="top"
+                fill="var(--foreground)"
+                fontSize={12}
+                // recharts always centers a "top" label on the line (textAnchor:
+                // "middle"), which clips against the chart's 12px margin near
+                // either edge. An explicit textAnchor overrides that default
+                // without moving x — "start"/"end" grow the text only into the
+                // plot area, never past the margin.
+                textAnchor={hoverIndex === 0 ? "start" : hoverIndex === data.length - 1 ? "end" : "middle"}
+              />
+            }
           />
         )}
         {hoverPoint && <ReferenceDot x={hoverPoint.date} y={hoverPoint.value} r={4} fill={colorAt(hoverPoint.value)} stroke="none" />}
