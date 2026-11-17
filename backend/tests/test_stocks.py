@@ -497,9 +497,9 @@ async def test_get_price_history_returns_empty_on_error(client: FinnhubClient) -
     [
         ("1D", "1d", "5m"),
         ("1W", "1mo", "1h"),
-        ("1M", "1mo", "1d"),
-        ("3M", "3mo", "1d"),
-        ("6M", "6mo", "1d"),
+        ("1M", "3mo", "1d"),
+        ("3M", "6mo", "1d"),
+        ("6M", "1y", "1d"),
         ("ALL", "max", "1mo"),
     ],
 )

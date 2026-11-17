@@ -35,9 +35,13 @@ _RANGE_TO_YFINANCE: dict[DateRange, tuple[str, str]] = {
     # price for any held symbol. "1mo" has enough margin every day, not just
     # on days the gap happens not to bite.
     "1W": ("1mo", "1h"),
-    "1M": ("1mo", "1d"),
-    "3M": ("3mo", "1d"),
-    "6M": ("6mo", "1d"),
+    # Same gap as 1W's, one tier down: yfinance's exact-named period only
+    # reaches back ~N calendar days, not a stable N — confirmed down to a
+    # 1-day shortfall for "1mo" on an ordinary Tuesday, worse near a long
+    # weekend. One tier up gives 60+ days of real margin instead of 1-3.
+    "1M": ("3mo", "1d"),
+    "3M": ("6mo", "1d"),
+    "6M": ("1y", "1d"),
     "YTD": ("ytd", "1d"),
     "ALL": ("max", "1mo"),
 }
