@@ -496,11 +496,10 @@ async def test_get_price_history_returns_empty_on_error(client: FinnhubClient) -
     "range_,expected_period,expected_interval",
     [
         ("1D", "1d", "5m"),
-        ("1W", "5d", "1h"),
+        ("1W", "1mo", "1h"),
         ("1M", "1mo", "1d"),
         ("3M", "3mo", "1d"),
         ("6M", "6mo", "1d"),
-        ("YTD", "ytd", "1d"),
         ("ALL", "max", "1mo"),
     ],
 )
@@ -515,6 +514,23 @@ async def test_get_price_history_maps_each_range_to_its_yfinance_period_and_inte
 
     ticker_cls.assert_called_once_with("AAPL")
     fake_ticker.history.assert_called_once_with(period=expected_period, interval=expected_interval)
+
+
+@pytest.mark.asyncio
+async def test_get_price_history_fetches_ytd_from_a_mid_december_buffer_not_the_ytd_period(client: FinnhubClient) -> None:
+    # yfinance's own "ytd" period starts exactly at Jan 1, which is always a
+    # market holiday — portfolio_history.py's first YTD date point would
+    # then have no price anywhere to carry forward from. A start date in
+    # mid-December of the prior year gives it one.
+    fake_ticker = MagicMock()
+    fake_ticker.history.return_value = MagicMock(iterrows=MagicMock(return_value=iter([])))
+
+    with patch("app.services.stocks.yf.Ticker", return_value=fake_ticker), patch("app.services.stocks.date") as fake_date:
+        fake_date.today.return_value = dt.date(2026, 11, 16)
+        fake_date.side_effect = lambda *a, **kw: dt.date(*a, **kw)
+        await client.get_price_history("AAPL", "YTD")
+
+    fake_ticker.history.assert_called_once_with(start=dt.date(2025, 12, 20), interval="1d")
 
 
 @pytest.mark.asyncio

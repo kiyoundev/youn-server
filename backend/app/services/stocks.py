@@ -3,7 +3,7 @@ import json
 import logging
 import math
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Literal
 
 import httpx
@@ -29,7 +29,12 @@ DateRange = Literal["1D", "1W", "1M", "3M", "6M", "YTD", "ALL"]
 # get_price_history's returned date keeps a time component (intraday) or not.
 _RANGE_TO_YFINANCE: dict[DateRange, tuple[str, str]] = {
     "1D": ("1d", "5m"),
-    "1W": ("5d", "1h"),
+    # "5d" only reaches back ~5 calendar days (confirmed: as little as 6 days
+    # short of "today"), one day short of portfolio_history.py's 7-day "1W"
+    # window on a normal week — its earliest date point would then have no
+    # price for any held symbol. "1mo" has enough margin every day, not just
+    # on days the gap happens not to bite.
+    "1W": ("1mo", "1h"),
     "1M": ("1mo", "1d"),
     "3M": ("3mo", "1d"),
     "6M": ("6mo", "1d"),
@@ -293,7 +298,18 @@ class FinnhubClient:
         try:
 
             def _fetch() -> list[dict]:
-                hist = yf.Ticker(query_symbol).history(period=period, interval=interval)
+                if range_ == "YTD":
+                    # yfinance's own "ytd" period starts exactly at Jan 1 with
+                    # nothing earlier — but Jan 1 is always a market holiday,
+                    # so the chart's first YTD point would have no price to
+                    # carry forward from (portfolio_history.py's first date
+                    # point). Fetch from mid-December of the prior year
+                    # instead: a portfolio's value at the start of New Year's
+                    # Day is its value at the prior close, not undefined, and
+                    # this buffer is what lets Jan 1 carry that close forward.
+                    hist = yf.Ticker(query_symbol).history(start=date(date.today().year - 1, 12, 20), interval=interval)
+                else:
+                    hist = yf.Ticker(query_symbol).history(period=period, interval=interval)
                 points: list[dict] = []
                 for idx, row in hist.iterrows():
                     close = float(row["Close"])
