@@ -35,7 +35,7 @@ Quick-jump index, grouped by what part of the app each issue touches — not the
 ✅ #3, ✅ #24, 🔀 #10.1 (→#36), ✅ #10.2 (testing skipped), 🔀 #10.3 (→#36), ✅ #36, ✅ #39, ✅ #15,  ✅ #40, ✅ #41, ✅ #44, ✅ #45, ✅ #47, ✅ #48, ✅ #50, ✅ #51, ⬜ #52, ✅ #53, ✅ #54, ⬜ #56, ✅ #57, ⬜ #58, ⬜ #59, ✅ #60, ⬜ #61, ⬜ #62, ✅ #63, ⬜ #64, ⬜ #65
 
 **Stocks / Portfolio**
-✅ #4, ✅ #10.4, ⬜ #10.6, ⬜ #11, ⬜ #19, ✅ #23, ⬜ #30, ✅ #31, ⬜ #35, ⬜ #37, ⬜ #38, ⬜ #46, ⬜ #76
+✅ #4, ✅ #10.4, ⬜ #10.6, ⬜ #11, ⬜ #19, ✅ #23, ⬜ #30, ✅ #31, ⬜ #35, ⬜ #37, ⬜ #38, ⬜ #46, ⬜ #76, ⬜ #77
 
 **TradingAgents / AI Chat**
 ✅ #9, ✅ #17, ⬜ #42, ✅ #25, ⬜ #26, ⬜ #27, ⬜ #28, ⬜ #49
@@ -118,6 +118,7 @@ Quick-jump index, grouped by what part of the app each issue touches — not the
 | ⬜ Open | #62 | Price Tolerance Flat-Line on Both Charts (Table Sparkline + Sheet) | fix / AFK | ~1h | None |
 | ✅ Done | #63 | Wrong Currency Inferred (Dickies CA Parsed as USD) + Manual Currency Override | fix / AFK | ~2.5h | None |
 | ⬜ Open | #76 | Real Allocation Donut & Growth Rate on /portfolio | feat / AFK | ~2.5h | #19, #23 |
+| ⬜ Open | #77 | Manual GIC Entry (Principal, Rate, Term) | feat / AFK | ~4h | None (soft: #76) |
 
 **Total estimated:** ~111.75h *(was ~61h — saved ~12h by switching to Pushover: #5 reduced 8h→2h, #12 removed 6h, #13 no longer needs APNs key setup; +6h for #21/#22 overview dashboard, +3h for #23 stock history chart, +1h for #21's services/schedules tiles, +1h for #21.5 Synology storage status API; +6h for #24 wishlist Product/Listing model split; +9.5h for #25–#28 AI chat feature; +3h for #29 frontend test suite; +1h for #34 DNS ad blocking; #10.1 (~2h) + #10.3 (~1.5h) merged into #36 (~6h) — net +2.5h for SSE backend surface: broadcast hook, streaming route, streaming proxy, frontend EventSource wiring; +4h for #37 extending SSE to stock ticks; +3h for #38 earnings calendar; +2h for #10.6 ticker watchlist, split out of #10.4 mid-implementation once the star icon was found to be the real watchlist-membership mechanism; +0.75h for #13.1 Tailscale subnet routing, split out of #13 once discovered the NAS isn't itself a Tailscale node and needs a subnet route through the Pi; +2.5h for #42 TradingAgents-on-Pi LLM provider/report migration/storage, split out of #13 once its step 8 was found to need an LLM API key that was never provisioned; +1h for #43 Tailscale HTTPS for the frontend, split out of #13 once its watchlist page was found to crash on plain HTTP — Web Locks API needs a secure context; +5h for #39/#40/#41, never added to this tracker table when written up (~1.5h + the ~2h→3h `#41` re-estimate after spec'ing its "Processing" UI state and concurrency bound in detail before implementation); +0.5h for `#40`'s own re-estimate (~30min→1h) after adding periodic browser-context recycling for long-uptime resilience, discussed before implementation)*
 
@@ -168,6 +169,7 @@ Quick-jump index, grouped by what part of the app each issue touches — not the
 | 36 | **#60** | Amazon new vs used pricing | ~4h | — |
 | 37 | **#61** | Restock push notification | ~3h | #54 (soft: #60) |
 | 38 | **#76** | Real allocation donut & growth rate on /portfolio | ~2.5h | #19, #23 |
+| 39 | **#77** | Manual GIC entry (principal, rate, term) | ~4h | — |
 
 ---
 
@@ -1522,3 +1524,31 @@ Found 2026-11-12 while checking whether #23 covered this — it doesn't; #23's o
 - [ ] Donut's categories and values come from real holdings data, not `allocationData`
 - [ ] "Growth Rate" has a defined, documented formula and is no longer a hardcoded `"36%"`
 - [ ] No mock data remains in the donut/growth-rate section of `/portfolio`
+
+---
+
+## [ ] Issue #77 — Manual GIC Entry (Principal, Rate, Term)
+
+**Type:** feat / AFK
+**Estimate:** ~4h (rough; to be re-estimated when planned)
+**Blocked by:** None (soft: #76 — the allocation donut this would feed into)
+
+### What to build
+
+A GIC (Guaranteed Investment Certificate) isn't traded on any exchange — no ticker, no live price, fixed principal and a known interest rate over a fixed term. It can't go through the existing `Activity`-ledger/Wealthsimple-CSV pipeline the way a stock trade does: nobody has ever seen what (if anything) Wealthsimple's export puts in a row for one, so parsing one out of a format that's never been observed would be guessing, not engineering. Manual entry sidesteps that entirely.
+
+- A small new model (e.g. `GicHolding`: principal, rate, currency, start date, maturity date, account) — a second, parallel data source alongside the Activity ledger, not a new `Activity` row type.
+- A simple accrual formula (principal + interest accrued on the known schedule, as of any given date) computes "current value" — no price service, no polling, no upstream API call of any kind, since the payout is known in advance by contract.
+- A small manual-entry UI (a form: principal, rate, start/maturity date, currency) — this is the "planned only for manual enter" part; no CSV/import path.
+- Wires into `/api/portfolio/summary` (adds to `cash_cad`-adjacent totals or its own line) and #76's allocation donut (a real `GIC` category, finally computable) once this exists.
+
+### Why (context)
+
+Raised 2026-11-17 while discussing #76's `GIC` gap — the donut's mock had a `GIC` slice that was dropped for #76 because no real GIC data or classification rule exists anywhere in the system. This issue is that classification rule and the entry point for the data, split out on its own rather than bundled into #76 since it's a genuinely separate, bigger piece of work (new model, new UI, an accrual formula) with nothing to design against until this issue defines it.
+
+### Acceptance criteria
+
+- [ ] A GIC can be entered manually (principal, rate, currency, start date, maturity date) and persists
+- [ ] Its current value on any date is computed from the accrual formula, not fetched from any price source
+- [ ] `/api/portfolio/summary` and #76's donut both reflect a real GIC once one exists, with no change needed to either's own code (the donut's `GIC` category just stops being permanently empty)
+- [ ] A GIC past its maturity date is handled explicitly (matured value, not still accruing) rather than silently continuing to compound

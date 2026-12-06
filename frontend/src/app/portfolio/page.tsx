@@ -31,13 +31,6 @@ import { TickerLogo } from "@/components/ui/ticker-logo";
 import { Spinner } from "@/components/ui/loading-screen";
 import { ApiError } from "@/lib/api/api-client";
 
-const allocationData = [
-  { category: "Stocks", value: 60, thickness: 25 },
-  { category: "ETF", value: 20 },
-  { category: "GIC", value: 12 },
-  { category: "Cash", value: 8 },
-];
-
 // Curated tickers featured on this page — full company/market data lives in
 // mock-market.ts (single source of truth, also used by /market/[ticker]).
 const POPULAR_ASSET_TICKERS: (keyof typeof mockMarketDetails)[] = ["AAPL", "NVDA", "SPY", "QQQ"];
@@ -123,9 +116,7 @@ export default function PortfolioPage() {
   // elsewhere in this app.
   const rangeStart = history?.[0];
   const rangeChangeDollar =
-    activePoint && rangeStart
-      ? activePoint.value - rangeStart.value - (activePoint.total_deposits_cad - rangeStart.total_deposits_cad)
-      : null;
+    activePoint && rangeStart ? activePoint.value - rangeStart.value - (activePoint.total_deposits_cad - rangeStart.total_deposits_cad) : null;
   const rangeChangePct = rangeChangeDollar !== null && activePoint?.total_deposits_cad ? rangeChangeDollar / activePoint.total_deposits_cad : null;
   const isRangeZero = rangeChangePct === 0;
   const isRangeUp = rangeChangePct !== null && rangeChangePct > 0;
@@ -136,6 +127,60 @@ export default function PortfolioPage() {
     rangeChangePct === null
       ? "—"
       : `${rangeChangeSign}${fmtDollars(Math.abs(rangeChangeDollar!))} (${rangeChangeSign}${Math.abs(rangeChangePct * 100).toFixed(2)}%)`;
+
+  // Stocks/ETF/Cash, in CAD, from data this page already fetches — no new
+  // backend field. allocation is each row's share of the *priced holdings'*
+  // CAD total (balance_cad - cash_cad excludes cash), so multiplying back by
+  // that total recovers the row's own CAD value. GIC has no real data or
+  // classification rule anywhere in this app (see .doc/issues.md #77), so
+  // it's simply not a category here, not a fake 0% slice. null while
+  // positions/summary haven't loaded yet, or when balance_cad is null (a
+  // priced USD holding exists but no FX rate does) — same null case the
+  // page's own headline number already has, not a new one. `total` is kept
+  // alongside the slices (not re-derived) so the tooltip formatter below can
+  // close over the exact same denominator the slices were built from.
+  const allocation =
+    positions && summary && summary.balance_cad != null
+      ? (() => {
+          const total = summary.balance_cad!;
+          const pricedTotal = total - summary.cash_cad;
+          let stocks = 0;
+          let etf = 0;
+          for (const p of positions) {
+            if (p.allocation == null) continue; // unpriced — excluded, same as allocation's own rule
+            const cad = p.allocation * pricedTotal;
+            if (p.asset_type === "ETF") etf += cad;
+            else stocks += cad; // Stock, CDR, or an unknown type -> "Stocks"
+          }
+          return {
+            total,
+            categories: [
+              { category: "Stocks", value: stocks, thickness: 25 },
+              { category: "ETF", value: etf },
+              { category: "Cash", value: summary.cash_cad },
+            ],
+          };
+        })()
+      : null;
+
+  // Growth Rate: the same deposit-adjusted formula as the chart's own range
+  // badge (rangeChangePct above), but pinned to ALL rather than the
+  // hover-reactive selectedRange — a fixed "whole account" stat that doesn't
+  // move when you pick a different range button or hover the chart. Same key
+  // shape as the `history` fetch above with "ALL" in place of selectedRange
+  // (not an unrelated key) — when selectedRange is itself "ALL", both hooks
+  // resolve to the identical key and SWR shares the one cached request/result
+  // between them, no manual cache-sharing needed. No refreshInterval — a past
+  // point never changes, same reasoning as the main `history` fetch.
+  const { data: allHistory, isLoading: allHistoryLoading } = useSWR(["/api/proxy/portfolio/history", "ALL"], () => getPortfolioHistory("ALL"));
+  const growthRateStart = allHistory?.[0];
+  const growthRateEnd = allHistory && allHistory.length > 0 ? allHistory[allHistory.length - 1] : null;
+  const growthRatePct =
+    growthRateEnd && growthRateStart && growthRateEnd.total_deposits_cad
+      ? (growthRateEnd.value - growthRateStart.value - (growthRateEnd.total_deposits_cad - growthRateStart.total_deposits_cad)) /
+        growthRateEnd.total_deposits_cad
+      : null;
+  const growthRateText = growthRatePct !== null ? `${Math.round(growthRatePct * 100)}%` : allHistoryLoading ? "…" : "—";
 
   // Tracks the Popular Assets carousel's own prev/next button state — synced
   // to popularAssetsApi (embla), not to anything this page owns. Re-subscribes
@@ -186,7 +231,9 @@ export default function PortfolioPage() {
               {headlineBalanceCad != null ? fmtDollars(headlineBalanceCad) : summaryLoading ? "…" : "—"}
             </Label>
             <div className="flex gap-2">
-              <Label className="text-base" style={{ color: rangeChangeColor }}>{rangeChangeText}</Label>
+              <Label className="text-base" style={{ color: rangeChangeColor }}>
+                {rangeChangeText}
+              </Label>
             </div>
           </div>
           <div className="flex gap-20" title={summaryError ? "Couldn't load the summary" : undefined}>
@@ -207,20 +254,33 @@ export default function PortfolioPage() {
         </div>
         {/* Overview Middle Section */}
         <div className="relative flex w-[150px] shrink-0 items-center justify-center">
-          <AllocationDonutChart data={allocationData} />
-          <div className="absolute inset-0 flex flex-col items-center justify-center">
-            <Label className="font-ndot text-lg font-medium">36%</Label>
+          {allocation ? (
+            <AllocationDonutChart
+              data={allocation.categories}
+              formatValue={(value) => {
+                const pct = (value / allocation.total) * 100;
+                const othersNonzero = allocation.categories.some((c) => c.value > 0 && c.value !== value);
+                // Never let a present, nonzero category read as 0% (same reasoning as
+                // fmtShares), and never let one category read as 100% when another is
+                // real and nonzero too — both are misleading at these balance scales.
+                const pctText = value > 0 && pct < 0.5 ? "<1%" : pct > 99.5 && othersNonzero ? ">99%" : `${Math.round(pct)}%`;
+                return `${fmtDollars(value)} · ${pctText}`;
+              }}
+            />
+          ) : (
+            <Label className="text-muted-foreground">{positionsLoading || summaryLoading ? "…" : "—"}</Label>
+          )}
+          {/* pointer-events-none: this covers the full 150x150 box (inset-0), not just its
+              own text — without it, it sits on top of the donut and silently eats every
+              hover event meant for the ring underneath. */}
+          <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+            <Label className="font-ndot text-lg font-medium">{growthRateText}</Label>
             <Label className="text-muted-foreground">Growth Rate</Label>
           </div>
         </div>
         {/* Overview Right Section */}
         <div className="flex-1">
-          <PortfolioLineChart
-            key={selectedRange}
-            data={history ?? []}
-            investedAmount={summary?.invested_cad}
-            onHoverChange={setHoveredPoint}
-          />
+          <PortfolioLineChart key={selectedRange} data={history ?? []} investedAmount={summary?.invested_cad} onHoverChange={setHoveredPoint} />
           <div className="flex justify-end gap-1">
             {DATE_RANGES.map((range) => (
               <Button
@@ -322,9 +382,7 @@ export default function PortfolioPage() {
             <Label className="text-lg font-medium">Holdings</Label>
             {/* A failed poll keeps the last data on screen (SWR); say so, or old numbers look current. */}
             {positionsError && positions && (
-              <Label className="text-[12px] font-normal text-muted-foreground">
-                Couldn&apos;t refresh. Showing the last data.
-              </Label>
+              <Label className="text-[12px] font-normal text-muted-foreground">Couldn&apos;t refresh. Showing the last data.</Label>
             )}
           </div>
           <div className="rounded-[12px] bg-muted/50 divide-y divide-[#383939]">
@@ -348,56 +406,56 @@ export default function PortfolioPage() {
               </div>
             ) : (
               positions?.map((position) => {
-              const { native_currency: currency, market_value: value } = position;
-              const gain = position.unrealized_gain;
-              const pct = position.unrealized_gain_pct;
-              const isZero = gain === 0;
-              const isUp = gain !== null && gain > 0;
-              const sign = isZero ? "" : isUp ? "+" : "-";
-              const changeColor = gain === null || isZero ? "var(--status-neutral)" : isUp ? "var(--status-success)" : "var(--status-error)";
-              // pct is a fraction, and null for a zero-cost holding (then only the dollar gain shows)
-              const dollars = gain === null ? "" : `$${Math.abs(gain).toFixed(2)}`;
-              const gainText = gain === null ? "—" : pct === null ? `${sign}${dollars}` : `${sign}${Math.abs(pct * 100).toFixed(2)}% (${dollars})`;
-              const shares = fmtShares(position.shares);
-              const note = priceNote(position.price_status, position.price_as_of);
-              return (
-                <Link
-                  key={`${position.symbol}-${currency}`}
-                  href={`/market/${encodeURIComponent(position.symbol)}`}
-                  className="flex min-h-[60px] items-stretch gap-3 p-3"
-                >
-                  <TickerLogo symbol={position.symbol} currency={currency} />
-                  <div className="flex flex-col flex-1 justify-between py-1">
-                    <Label className="h-5 items-center text-[14px] font-normal">{position.symbol}</Label>
-                    <div className="flex h-4 items-stretch gap-1.5">
-                      <Label className="items-center text-[12px] font-normal text-brand-500">
-                        {shares} {shares === "1" ? "Share" : "Shares"}
-                      </Label>
-                      <Separator orientation="vertical" />
-                      <Label className="items-center text-[12px] font-normal text-brand-500">Last traded {fmtMonth(position.last_traded_at)}</Label>
-                    </div>
-                  </div>
-
-                  {position.asset_type && (
-                    <Badge variant="outline" className="self-center text-[10px] px-1.5 py-0">
-                      {position.asset_type}
-                    </Badge>
-                  )}
-                  <div
-                    title={note}
-                    className={`flex flex-col items-end justify-center min-w-[100px]${note ? " cursor-help" : ""}${
-                      position.price_status === "stale" ? " opacity-60" : ""
-                    }`}
+                const { native_currency: currency, market_value: value } = position;
+                const gain = position.unrealized_gain;
+                const pct = position.unrealized_gain_pct;
+                const isZero = gain === 0;
+                const isUp = gain !== null && gain > 0;
+                const sign = isZero ? "" : isUp ? "+" : "-";
+                const changeColor = gain === null || isZero ? "var(--status-neutral)" : isUp ? "var(--status-success)" : "var(--status-error)";
+                // pct is a fraction, and null for a zero-cost holding (then only the dollar gain shows)
+                const dollars = gain === null ? "" : `$${Math.abs(gain).toFixed(2)}`;
+                const gainText = gain === null ? "—" : pct === null ? `${sign}${dollars}` : `${sign}${Math.abs(pct * 100).toFixed(2)}% (${dollars})`;
+                const shares = fmtShares(position.shares);
+                const note = priceNote(position.price_status, position.price_as_of);
+                return (
+                  <Link
+                    key={`${position.symbol}-${currency}`}
+                    href={`/market/${encodeURIComponent(position.symbol)}`}
+                    className="flex min-h-[60px] items-stretch gap-3 p-3"
                   >
-                    <Label className="h-5 items-center whitespace-nowrap text-[14px] font-normal">
-                      {value === null ? "—" : fmtMoney(value, currency)}
-                    </Label>
-                    <Label className="h-4 items-center whitespace-nowrap text-[12px] font-normal" style={{ color: changeColor }}>
-                      {gainText}
-                    </Label>
-                  </div>
-                </Link>
-              );
+                    <TickerLogo symbol={position.symbol} currency={currency} />
+                    <div className="flex flex-col flex-1 justify-between py-1">
+                      <Label className="h-5 items-center text-[14px] font-normal">{position.symbol}</Label>
+                      <div className="flex h-4 items-stretch gap-1.5">
+                        <Label className="items-center text-[12px] font-normal text-brand-500">
+                          {shares} {shares === "1" ? "Share" : "Shares"}
+                        </Label>
+                        <Separator orientation="vertical" />
+                        <Label className="items-center text-[12px] font-normal text-brand-500">Last traded {fmtMonth(position.last_traded_at)}</Label>
+                      </div>
+                    </div>
+
+                    {position.asset_type && (
+                      <Badge variant="outline" className="self-center text-[10px] px-1.5 py-0">
+                        {position.asset_type}
+                      </Badge>
+                    )}
+                    <div
+                      title={note}
+                      className={`flex flex-col items-end justify-center min-w-[100px]${note ? " cursor-help" : ""}${
+                        position.price_status === "stale" ? " opacity-60" : ""
+                      }`}
+                    >
+                      <Label className="h-5 items-center whitespace-nowrap text-[14px] font-normal">
+                        {value === null ? "—" : fmtMoney(value, currency)}
+                      </Label>
+                      <Label className="h-4 items-center whitespace-nowrap text-[12px] font-normal" style={{ color: changeColor }}>
+                        {gainText}
+                      </Label>
+                    </div>
+                  </Link>
+                );
               })
             )}
           </div>
