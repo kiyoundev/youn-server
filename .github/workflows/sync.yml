@@ -1,0 +1,13 @@
+name: Sync to Pi
+on:
+  push:
+    branches: [main]
+jobs:
+  call-sync:
+    uses: ./.github/workflows/pi-sync.yml
+    with:
+      repo_path: youn-server
+    secrets:
+      TS_OAUTH_CLIENT_ID: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+      TS_OAUTH_SECRET: ${{ secrets.TS_OAUTH_SECRET }}
+      PI_SSH_KEY: ${{ secrets.PI_SSH_KEY }}
