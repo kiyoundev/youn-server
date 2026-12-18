@@ -803,6 +803,80 @@ Nav bar making `/wishlist` and `/stocks` reachable. `/` itself is superseded by 
 
 ---
 
+## [x] Issue #19 — Portfolio Holdings: Derived Positions, Prices & Summary
+
+**Type:** feat / AFK
+**Estimate:** ~4h *(re-estimated from ~4h original → ~3h → ~4h: the manual CRUD is gone, but the balance card, two price providers and the symbol rule are new)*
+**Blocked by:** #33
+**Status:** design settled 2026-09-20 (grill session); refined 2026-10-15 (ledger cache, cross-account merge, page scope, price statuses — see below). Originally "Manual Portfolio Position Tracking" — superseded when a real Wealthsimple activities export turned out to contain the complete ledger (see #33), so nothing needs to be entered by hand.
+
+### What to build
+
+Portfolio insights page — holdings, invested amount, current value, unrealized P&L, cash and account balance — **computed from the activity ledger (#33), not entered by hand.** There is no manually maintained `Position` table and no add/edit/delete flow: after trading on Wealthsimple, the user re-uploads an activities export.
+
+**Read API (`app/api/positions.py`):**
+- `GET /api/positions` — the holdings derived by #33's `compute_positions()`, each enriched at read time with `current_price` in the holding's **native currency**, `last_traded_at` (the latest trade across accounts) and `asset_type` (`Stock`, `ETF`, `CDR` or `null`).
+- `GET /api/portfolio/summary` — invested, market value, unrealized gain and gain % as **per-currency subtotals** (USD and CAD), the cash balance, and the **account balance**.
+- No `POST`/`PATCH`/`DELETE` — the manual-entry routes from the original design are dropped.
+
+**Account balance (decided 2026-09-20):** total balance = today's market value of holdings + the derived cash balance, shown in CAD (USD holdings converted with the existing `fx_rates`, #45 — the same "native + CAD equivalent" treatment the watchlist uses). Realized gains, dividends, interest and tax are already inside the cash balance, so nothing is added on top — adding realized gain separately would double-count it. It will differ slightly from Wealthsimple's own figure because their FX rate and price timing differ from ours.
+
+**Native-currency display (decided 2026-09-20):** each holding shows its price, value and gain in its own currency — CAD-listed securities (`.TO` tickers, CAD-hedged CDRs) in CAD, US-listed in USD — with no per-holding conversion. A USD holding's cost basis comes from #33 (the CAD unit price ÷ the trade's FX rate), so its gain is exact in USD without today's FX rate. Only the balance and grand total mix currencies.
+
+**Price sources (verified 2026-09-20 with the app's own key):**
+- **USD-native holdings → Finnhub REST `get_price()`.** Finnhub's free tier returns `403` for `.TO` tickers, so it cannot price the Canadian holdings.
+- **CAD-native holdings → yfinance** (already in the stack for history, #4): free, no key, unofficial, so it can break or rate-limit — acceptable for a couple of tickers. Re-verified 2026-10-15: `AVGO.TO`, `SHOP.TO` and `XIU.TO` all return `403` from Finnhub `/quote` on our key, while yfinance `fast_info` returns `AVGO.TO` at ~13.08 CAD (`currency: CAD`, `exchange: TOR`).
+- **How native currency is known:** `compute_positions()` marks a holding USD-native when its trades carry an FX rate (`activities.fx_rate`, parsed from the `FX Rate:` text in the export's description) and CAD-native when they don't — never from the ticker string. A symbol with both kinds of trades is rejected at import (`mixed_native_currency`).
+- **Quote-symbol rule:** derive the quote symbol from the native currency #33 infers. A CAD-native holding gets `.TO` appended if it's missing (an `AVGO` CDR → `AVGO.TO`); a USD-native holding is used as is. A config override map covers oddities (e.g. a CDR that only exists on `.NE`). The export has no exchange field (decided 2026-10-19), so this stays a plain rule: a symbol that already ends in a Canadian suffix (`RY.TO`) is kept, and no ordered fallback or name search is used — a NEO-only symbol shows no price until it is added to the override map.
+- **Currency cross-check:** yfinance reports each quote's currency; if it doesn't match the inferred native currency, show no price and flag it, so a CDR can never be priced as the US listing with the same symbol (probe: US `AVGO` is ~360 USD, the CDR `AVGO.TO` ~13.70 CAD).
+- **All holdings use REST plus a short TTL cache** (~15s, shared server-side so open tabs don't multiply calls). The earlier branch that read `StockAlert.last_price` for alert-backed tickers is dropped — that field is only written at a threshold crossing and is stale by design — unless #4's unbuilt in-memory per-tick cache extension is built.
+
+**Finnhub rate limit (measured):** the free tier allows **60 REST calls per minute** for the whole key (`x-ratelimit-limit: 60`). At a 30s poll with the shared cache, holdings (~3 US tickers) cost ~6 calls/min, and with the `/portfolio` watchlist tile (~10 tickers) plus occasional alert checks the total is roughly 30 of 60. Keep the poll at 30s or slower, keep the cache, and on a rate-limit or upstream error show the **last known price** instead of blanking the row. The websocket is a separate channel and doesn't count against the REST limit.
+
+**Live price transport:** REST plus a 30-second SWR poll, no SSE — the same convention as #10.1/#10.4/#30. Portfolio data changes only when the user imports (a synchronous POST) or prices move (polled REST); the one true push source is Finnhub's websocket, which by design covers only alert-bearing US tickers (#37 remains the path to live ticks for those, and only those). The Finnhub websocket subscription list stays exclusively `StockAlert`-driven — a holding never calls `subscribe()`/`unsubscribe()`.
+
+**Ledger cache (decided 2026-10-15):** positions only change when the user imports or resets, so re-reading `activities` and re-running `compute_positions()` on every 30s poll is wasted work. The merged holdings and cash are held in an in-memory cache, filled on first read and **cleared after commit** by the two routes that write the ledger — `POST /api/activities/import` and `DELETE` (reset) in `app/api/activities.py`. A failed import leaves it untouched, and a `LedgerImportError` result is not cached. Valid only because uvicorn runs a single process (`backend/Dockerfile`, no `--workers`); adding workers means moving this cache out of process. Only the price lookups are recomputed on each poll: market value, gain, gain % and the balance are cheap arithmetic over cached holdings and 15s-cached quotes.
+
+**Asset type and last traded (decided 2026-10-28):** `asset_type` comes from yfinance's `quote_type` (EQUITY is Stock, ETF is ETF) through `AssetTypeService` (`app/services/asset_types.py`), separate from `PriceService` because a type never changes while a price expires in 15s. Yahoo files a CDR as ETF with no fund data, so a CAD-native ETF whose `shortName` contains the word CDR is labelled CDR (checked on `AVGO.TO`: `BROADCOM CDR (CAD HEDGED)`). Anything else, or a failed lookup, is `null` and the page shows no badge. A success is cached for the process, a failure for 5 minutes; each lookup has a 5s limit, and a lookup can never change a row's price or `price_status`. Only `/api/positions` uses it, not the summary. `last_traded_at` is the latest `Trade` row per `(account, symbol)`, the latest across accounts once merged, and is kept after a full sell; the importer allows only `Trade/BUY` today, so in practice it is the last purchase.
+
+**Merging across accounts (decided 2026-10-15):** `/api/positions` returns one row per `(symbol, native_currency)` — shares summed, average cost share-weighted. The same symbol held in USD in one account and CAD in another stays two rows, so costs never mix.
+
+**Price status (decided 2026-10-15):** each holding carries `price_status` — `ok`, `stale` (upstream failed, last known price served), `unavailable` (no price and none ever cached, or Finnhub key unset), or `currency_mismatch` (price withheld). The last known price lives in the same in-memory cache and is lost on a backend restart. Holdings without a price are excluded from market value and gain and counted in `unpriced_count`, so the CAD balance is a lower bound when it is above zero. A missing USD row in `fx_rates` gives `balance_cad: null` rather than an error; a stale one still converts and sets `fx_stale`.
+
+**Reuse:** the price cache lives in a `PriceService` (`app/services/prices.py`) rather than inside the routes, because `#10.6`'s `GET /api/market/quotes` and `#30` are planned to sit on the same per-ticker TTL cache.
+
+**Logo (decided 2026-08-02, source changed 2026-10-29):** rendered directly in the frontend with `<img>`, no backend call. Wealthsimple's static logo host is used (`https://logos.wealthsimple.com/{ticker}-{exchange}.png`, lowercase, e.g. `ry-xtse.png`, `nvda-xnas.png`) because it matches the app being mirrored; the first choice was Finnhub's `static2.finnhub.io/.../stock_logo/{ticker}.png`. The ledger has no exchange, so the component (`components/ui/ticker-logo.tsx`) tries the likely ones in order from the native currency: `xtse` for CAD, `xnas` then `xnys` for USD; the `.TO` style suffix is stripped. A missing logo returns a 403 (probed: ETFs such as `SPY` and `XIU`, and the AVGO CDR, have none), and when every URL fails the row shows a plain white box with the full ticker. Unofficial, undocumented host: the fallback covers it disappearing.
+
+**`/portfolio` page (dashboard):** replaces the mock holdings in `mock-portfolio.ts`.
+- Holdings row: logo (or the ticker box), ticker, a type badge (`asset_type`: Stock, ETF or CDR; hidden when unknown), shares (whole numbers from 1 up, two decimals below 1), "Last traded Mon YYYY" (`last_traded_at`), market value and unrealized gain ($ and %, color-coded) — money in the holding's native currency. Per-share price and average cost are not shown (decided 2026-10-29); the backend still returns both. An allocation column is postponed (the backend already returns `allocation`). The badge and the date come back from real data (reversed 2026-10-28; the earlier design dropped the mock-only `assetType` and `purchasedAt`). A `stale` price renders muted, `unavailable` and `currency_mismatch` render `—` with a tooltip saying why.
+- Summary trio, replacing the hardcoded Companies / Balance / Committed (revised 2026-10-29): **Companies** is the holdings count, **Balance** is the cash left over (`cash_cad`), **Committed** is what the held shares cost in CAD at the rates of the days they were bought (`invested_cad`). The per-currency subtotals and `balance_cad` (total value) stay in the API but are not shown. The big "Current Value" on the overview is the real `balance_cad`, the same for every range, with no change figure until #23 supplies value history.
+- **Allocation (added 2026-10-29):** `allocation` on each position row is its share of the priced holdings' total in CAD (USD at today's `fx_rates` rate, a fraction), `null` when unpriced or when a priced USD row has no rate. Rows are ordered by that CAD value, so USD and CAD rows compare fairly; without a rate they fall back to native value. `/api/positions` therefore reads the USD rate too.
+- Empty ledger: an empty state pointing to the activities import upload.
+- Realized gain is not shown for now (see #33's possible future features).
+- **Scope (decided 2026-10-15):** only the Holdings tile and the summary figures become real. The value chart (#23), allocation donut, growth rate (#76), Watchlist tile (#10.6) and Popular Assets (#30) stay mock until their own issues, so the big "Current Value" number is still chart-driven for now.
+
+### Why (context)
+
+User wants portfolio insights in-app while continuing to trade directly on Wealthsimple, which has no official API. Unofficial reverse-engineered libraries risk account lockout (the ToS bans automated scraping) and require holding real credentials in this app; SnapTrade is a paid third-party aggregator with its own trust dependency. The original decision here was manual entry. It was superseded by #33's CSV import once a real export showed it contains the complete ledger — user-initiated, no scraping, no credential custody, and no retyping.
+
+### Acceptance criteria
+
+- [x] `GET /api/positions` returns the holdings derived from #33 with `current_price` in each holding's native currency; no manual create/update/delete routes exist
+- [x] Holdings never call `FinnhubClient.subscribe()`/`unsubscribe()` — the websocket subscription list is affected only by `StockAlert` CRUD (#4)
+- [x] USD-native holdings are priced via Finnhub REST and CAD-native ones via yfinance, with the `.TO` symbol rule; a CDR is never priced as the US listing, and a currency mismatch shows no price rather than a wrong one
+- [x] All holdings share one server-side TTL cache (~15s) — two near-simultaneous requests for the same ticker produce one upstream call — and a rate-limit or upstream error shows the last known price, marked `stale`
+- [x] Holdings and cash are cached in memory after the first read; the import and reset routes clear the cache after commit, and a second poll reads no `activities` rows
+- [x] A failed import leaves the cache untouched, and a ledger error is never cached
+- [x] `GET /api/positions` rows carry `last_traded_at` and `asset_type` (`Stock` / `ETF` / `CDR` / `null`; a CAD-native CDR is not reported as a plain ETF); a failed or slow type lookup never changes a row's price or `price_status`
+- [x] The same symbol held in several accounts appears as one merged row (shares summed, weighted average cost); a symbol that is USD in one account and CAD in another stays two rows
+- [x] Holdings without a price are excluded from market value and gain and counted in `unpriced_count`; a missing USD FX rate gives `balance_cad: null`, not an error
+- [x] USD holdings' gain is computed in USD against their USD cost basis; CAD holdings' in CAD
+- [x] `GET /api/portfolio/summary` returns per-currency subtotals, the cash balance, the account balance (holdings market value + cash, CAD-equivalent via `fx_rates`), and `invested_cad` (the CAD paid for the held shares at purchase-time rates, priced or not)
+- [x] `GET /api/positions` rows carry `allocation` (a fraction of the priced holdings' CAD value, `null` when unpriced or when the USD rate is missing) and are ordered by CAD value
+- [x] `/portfolio` displays the holdings table (real logos, placeholder fallback on load error, type badge when known, last-traded month) and summary card from real data, with an empty state when the ledger is empty — no mock holdings or summary figures remain (the chart, donut, growth rate (#76), Watchlist tile and Popular Assets stay mock, per the scope note)
+
+---
+
 ## Group 6 — iOS
 
 ---
@@ -2375,4 +2449,31 @@ Raised while deciding what #23's per-range change needs. The total on `/portfoli
 
 
 ---
+
+---
+
+## [x] Issue #76 — Real Allocation Donut & Growth Rate on /portfolio
+
+**Type:** feat / AFK
+**Estimate:** ~2.5h *(rough; to be re-estimated when planned)*
+**Blocked by:** #19 (asset_type/allocation), #23 (ALL-range %, if reused for growth rate)
+
+### What to build
+
+`/portfolio`'s middle section renders two mock pieces that were explicitly scoped out of #19 (see the scope note and acceptance criteria above) and never picked back up: `allocationData` (`frontend/src/app/portfolio/page.tsx:34-39`, hardcoded `{Stocks, ETF, GIC, Cash}` with made-up percentages) feeding `AllocationDonutChart`, and a hardcoded `"36%"` `"Growth Rate"` label beside it (`page.tsx:212`).
+
+- Decide the category axis: asset_type (Stock/ETF/CDR, already real via #19's per-position `allocation` field, plus cash) vs. account_type (`"TFSA"` etc., real on `Activity` but never aggregated anywhere). The mock's `"GIC"` category fits neither axis cleanly — drop it or model it explicitly.
+- Aggregate `/api/positions`' CAD value per chosen category (reuse `allocation`'s existing CAD-value math rather than re-deriving it) plus `cash_cad`, surfaced either as a new field on `/api/portfolio/summary` or a small new route.
+- Define what "Growth Rate" actually means — nothing in any doc defines this today; it was never more than a placeholder number. Likely candidate: reuse #23's deposit-adjusted ALL-range % (the `total_deposits_cad` math in `portfolio_history.py`) rather than invent a second, competing formula.
+- Wire `AllocationDonutChart` and the growth-rate label to real data; remove `allocationData` from `page.tsx`.
+
+### Why (context)
+
+Found 2026-11-12 while checking whether #23 covered this — it doesn't; #23's own scope (see its write-up above) is only the value/price charts. Flagged because the "36%" read as oddly specific for something nobody had ever actually computed.
+
+### Acceptance criteria
+
+- [x] Donut's categories and values come from real holdings data, not `allocationData`
+- [x] "Growth Rate" has a defined, documented formula and is no longer a hardcoded `"36%"`
+- [x] No mock data remains in the donut/growth-rate section of `/portfolio`
 

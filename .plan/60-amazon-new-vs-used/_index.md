@@ -13,7 +13,7 @@ Part 1 (false-drop guarantee) and part 1b (used-price info icon) only. Part 2 (a
 |------|--------|------|
 | Context & Planning | ✅ Done | [context.md](context.md) |
 | Schema & API Contract | ✅ Done | [schema.md](schema.md) |
-| Implementation | ⬜ Not started | [implementation.md](implementation.md) |
+| Implementation | 🟨 Code + tests done; Pi migration + live scrape checks pending | [implementation.md](implementation.md) |
 | Challenges | ✅ Done | [challenges.md](challenges.md) |
 | Review | ⬜ Not started | [review.md](review.md) |
 

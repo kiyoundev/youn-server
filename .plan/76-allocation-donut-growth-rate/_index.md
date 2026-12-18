@@ -8,7 +8,7 @@
 | Step | Status | File |
 |------|--------|------|
 | Context & Planning | ✅ Done | [context.md](context.md) |
-| Implementation | ⬜ Not started | [implementation.md](implementation.md) |
+| Implementation | 🟨 Shipped (4c811af); manual checks pending | [implementation.md](implementation.md) |
 | Challenges | ✅ Done | [challenges.md](challenges.md) |
 | Review | ⬜ Not started | [review.md](review.md) |
 
