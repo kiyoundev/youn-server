@@ -65,12 +65,12 @@ Links to `/stocks/{id}/analysis` per row.
 | `PortfolioSummaryCard` | total portfolio value, total invested, total gain/loss |
 | `AddEditPositionForm` | shares/avg_cost/notes |
 | `StockHistoryChart` | recharts `LineChart`, preset buttons (`1M`/`1Y`/`3Y`/`ALL`), per-position row expand — **separate component from `PriceHistoryChart`**, different data source (yfinance vs. scraped `PriceHistory`) and different controls (presets vs. fixed window); not worth a shared abstraction |
-| `TrendingAssetsPanel` | segmented control (Stocks / ETFs / Indices), top 10 rows per category (indices: fixed curated list, not ranked) — ticker, name, price, % change, news-link icon. "View Details" per row links to `/market/{ticker}` (#31) |
+| `PopularAssetsTile` | carousel of cards, one blended top 10 of stocks and ETFs ranked by dollar volume (#30). Card: logo, ticker, `Stock`/`ETF` badge, name, `Cap`/`AUM`, volume, price, change. Stale data: dashed border and info tooltip. "View Details" links to `/market/{ticker}` (#31) |
 | Stock watchlist list | ticker, current price, % change vs. target price (target price is the % baseline — no shares/avg-cost, since these aren't owned). Each row links to `/market/{ticker}` (#31) |
 
 ### `/market/[ticker]` (#31)
 
-Ticker-scoped detail page, reachable from `HoldingsTable` rows, the stock watchlist list, and `TrendingAssetsPanel`'s "View Details" — reusable for any ticker regardless of whether it also has a `Position` or `StockAlert` row (same reusability reasoning as #23's `GET /api/market/{ticker}/history`). Layout confirmed against a real Wealthsimple reference screenshot (SOFI, 2026-07-29) — field list and conditional sections below are read directly off that reference, not guessed.
+Ticker-scoped detail page, reachable from `HoldingsTable` rows, the stock watchlist list, and `PopularAssetsTile`'s "View Details" — reusable for any ticker regardless of whether it also has a `Position` or `StockAlert` row (same reusability reasoning as #23's `GET /api/market/{ticker}/history`). Layout confirmed against a real Wealthsimple reference screenshot (SOFI, 2026-07-29) — field list and conditional sections below are read directly off that reference, not guessed.
 
 **Always shown, any ticker:**
 

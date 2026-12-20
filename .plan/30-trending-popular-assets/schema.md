@@ -10,7 +10,8 @@
 - **Error cases:**
   - Yahoo fails and a good result exists → 200 with the last list and `stale: true`
   - Yahoo fails and no good result has ever existed → 503 `{"detail": "Popular assets unavailable"}`
-  - Either pool failing counts as a failure (one half alone would silently skew the ranking)
+  - Either pool failing, or yielding no usable row, counts as a failure (one half alone would silently skew the ranking)
+  - A failure is cached 5 s: within it the stale list or 503 is returned without calling Yahoo
   - A successful fetch with fewer than 10 rows (quiet pre-market) → 200 with fewer rows; the frontend renders what it gets
 
 ## Query contract (yfinance 1.9.0)
@@ -28,7 +29,7 @@ yf.screen(etfs,   sortField="dayvolume", sortAsc=False, size=50)
 ```
 - Yahoo's order is only roughly by volume and always by **shares**; the service ignores it and re-sorts the merged 100 rows by `price × volume`.
 - Quote fields read: `symbol`, `shortName`/`longName`, `regularMarketPrice`, `regularMarketChangePercent`, `regularMarketVolume`, `marketCap` (stocks), `netAssets` (ETFs), `quoteType`.
-- A quote missing price or volume is skipped, not zeroed.
+- A quote missing symbol, price, change % or volume, with a non-finite or non-numeric value, or with no volume, is skipped, not zeroed.
 
 ## TypeScript Interfaces
 ```typescript
@@ -70,7 +71,7 @@ class TrendingResponse(BaseModel):
     stale: bool
     fetched_at: datetime
 ```
-One `size` field instead of `market_cap` + `total_assets`: the table has one "Size" column and the badge says which kind it is. (The original spec had two nullable fields; dropped as redundant.)
+One `size` field instead of `market_cap` + `total_assets`: the card has one size figure, labelled `Cap` or `AUM` by `asset_type`. (The original spec had two nullable fields; dropped as redundant.)
 
 ## External API Contracts
 - **Yahoo Finance screener via yfinance 1.9.0** — unofficial, no key. Quotes are real-time (`exchangeDataDelayedBy: 0` seen on `most_actives`). Rate limits are unpublished, which is why the result is cached 30 s server-side and shared. No Finnhub calls.

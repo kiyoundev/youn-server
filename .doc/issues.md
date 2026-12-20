@@ -35,7 +35,7 @@ Quick-jump index, grouped by what part of the app each issue touches — not the
 ✅ #3, ✅ #24, 🔀 #10.1 (→#36), ✅ #10.2 (testing skipped), 🔀 #10.3 (→#36), ✅ #36, ✅ #39, ✅ #15,  ✅ #40, ✅ #41, ✅ #44, ✅ #45, ✅ #47, ✅ #48, ✅ #50, ✅ #51, ⬜ #52, ✅ #53, ✅ #54, ⬜ #56, ✅ #57, ⬜ #58, ⬜ #59, ✅ #60, ⬜ #61, ⬜ #62, ✅ #63, ⬜ #64, ⬜ #65
 
 **Stocks / Portfolio**
-✅ #4, ✅ #10.4, ⬜ #10.6, ⬜ #11, ✅ #19, ✅ #23, ⬜ #30, ✅ #31, ⬜ #35, ⬜ #37, ⬜ #38, ⬜ #46, ✅ #76, ⬜ #77
+✅ #4, ✅ #10.4, ⬜ #10.6, ⬜ #11, ✅ #19, ✅ #23, ✅ #30, ✅ #31, ⬜ #35, ⬜ #37, ⬜ #38, ⬜ #46, ✅ #76, ⬜ #77
 
 **TradingAgents / AI Chat**
 ✅ #9, ✅ #17, ⬜ #42, ✅ #25, ⬜ #26, ⬜ #27, ⬜ #28, ⬜ #49
@@ -92,7 +92,7 @@ Quick-jump index, grouped by what part of the app each issue touches — not the
 | ⬜ Open | #27 | Streaming Chat Responses | feat / AFK | ~1.5h | #26 |
 | ⬜ Open | #28 | Chat UI | feat / AFK | ~3h | #27, #11 |
 | ⬜ Open | #29 | Frontend Test Suite (Vitest Setup + Watchlist Components + Proxy Route) | test / AFK | ~3h | None |
-| ⬜ Open | #30 | Trending/Popular Assets (Portfolio) | feat / AFK | ~4h | #19 |
+| ✅ Done | #30 | Trending/Popular Assets (Portfolio) | feat / AFK | ~4h | #19 |
 | ✅ Done | #31 | Ticker Detail Page (Market Details Navigation) | feat / AFK | ~5h | #19, #23, #30 |
 | ✅ Done | #32 | Wealthsimple CSV Upload Trigger (Frontend Stub) | feat / AFK | ~1h | None |
 | ✅ Done | #33 | Wealthsimple Activity Import (Parse, Persist & Derive Positions) | feat / AFK | ~8h | #32 |
@@ -665,75 +665,6 @@ mechanism the nav refactor lands on.
 - [ ] All tiles call existing API endpoints — no duplicate backend logic introduced in this issue
 - [ ] Page auto-refreshes on the same interval as #10.1/#10.4's tables
 - [ ] `/wishlist` and `/stocks` remain reachable via nav (no longer the default landing route)
-
----
-
-## [ ] Issue #30 — Trending/Popular Assets (Portfolio)
-
-**Type:** feat / AFK
-**Estimate:** ~4h
-**Blocked by:** #19
-
-### What to build
-
-A single blended top-10 "Popular Assets" list on `/portfolio` — stocks and ETFs mixed together, ranked by volume, not two separate category tabs. Ranking and all displayed numbers sourced from yfinance (free, no key); per-ticker metadata and news sourced from Finnhub REST (free tier, already used elsewhere in this project) rather than yfinance's own unofficial `.news`.
-
-No indices category — an index isn't a tradeable instrument (no order book, no real trading volume of its own; it's a calculated composite of its constituents), so "most active by volume" has nothing to rank. Real exposure to an index goes through the ETFs that track it (e.g. `SPY` for the S&P 500), which do have real volume and already fall under the ETF pool below.
-
-**Live-verified against yfinance 0.2.59 (the version pinned in `requirements.txt`) — 2026-08-02:**
-
-**Stock candidates — confirmed working as planned:**
-- `yf.screen("most_actives", count=25)` (over-fetch beyond the final top 10 — see "Blending," below)
-- Internally this predefined query is `sortField='dayvolume', sortType='DESC'`, filtered to `region=us`, `intradaymarketcap >= 2B`, `dayvolume > 5M` — confirms "trending" = most-traded, not biggest gainer, is exactly Yahoo's own definition, not something we're approximating
-- Response quotes are genuinely real-time, not delayed: live-tested response showed `exchangeDataDelayedBy: 0`, `quoteSourceName: "Nasdaq Real Time Price"` — the "yfinance is 15min-delayed" assumption from earlier planning doesn't hold up as a documented fact for what this endpoint actually returns; it's the generic free-tier-data industry convention, not Yahoo's actual behavior here
-- Each quote already carries everything needed for free: `symbol`, `longName`/`shortName`, `regularMarketPrice`, `regularMarketChangePercent`, `regularMarketVolume`, `marketCap`, `quoteType` — no second call
-
-**ETF candidates — the original plan's "open risk" is now confirmed, not hypothetical:**
-- Tried `EquityQuery('eq'/'is-in', ['quoteType', 'ETF'])` and the equivalent on `FundQuery` — both raise `ValueError: Invalid field`. `quoteType` is not a filterable field on either class in this version. `EquityQuery`'s only equality-filterable fields are `region`/`exchange`/`peer_group`/`sector`; `FundQuery` is scoped to mutual funds specifically (`categoryname`, `performanceratingoverall`, etc.), not ETFs. There is no query-builder path to "give me only ETFs" — confirmed dead end, not worth retrying.
-- **Confirmed fallback works:** a curated static list of ETF tickers, each fetched individually via `yf.Ticker(symbol).info` (one call per ticker — heavier than the single stock screener call, see "Known cost asymmetry" below), sorted by `regularMarketVolume` ourselves since there's no server-side ranking for a hand-picked list.
-- **The curated ETF ticker list itself is not yet defined** — only 5 sample tickers (`SPY`, `QQQ`, `VOO`, `IWM`, `VTI`) were used to prove the mechanism works, not a real candidate pool. Needs to be an actual list (10-20+ tickers deep) before this is implementable.
-
-**Field gap found — ETFs don't have `marketCap`:** live-tested `fast_info` and `.info` both return `marketCap: None` for ETF tickers, since a fund isn't a company with shares outstanding to multiply. The equivalent "size" field is `totalAssets` (AUM) — confirmed present via `.info` (e.g. `totalAssets: 781188857856` for SPY). **Decision: use `totalAssets` for ETF rows on the frontend** in whatever field displays "size" — the response schema needs to account for this being a different underlying field per asset type, not one `market_cap` column that means the same thing for both.
-
-**Known cost asymmetry (not yet resolved — revisit when implementing):** stocks cost 1 yfinance call total regardless of how many results come back (`yf.screen()`). ETFs cost 1 heavy `yf.Ticker(x).info` call **per curated candidate** — `.info` is the slow multi-request scrape, not the lightweight `fast_info` (which is cheap but lacks `totalAssets`). If the curated list needs to be 15-20 tickers deep for a meaningful sorted result, that's 15-20 heavy scrape calls every refresh cycle for ETFs alone, vs. 1 call for stocks. Needs an explicit decision at implementation time — smaller curated list, a separate/longer refresh interval for the ETF half, or accepting the cost — rather than assuming the blanket refresh interval below applies equally to both halves.
-
-**Blending:** over-fetch beyond 10 from each side (stock candidates via `count=25` on `most_actives`; ETF candidates from the full curated list), merge both pools, sort the combined set by volume descending ourselves, slice to the final top 10. Each row tagged with `asset_type: "stock" | "etf"` so the frontend can render a category badge per row (no more segmented-control tabs — see below).
-
-**Metadata split (`app/services/stocks.py`, `FinnhubClient`):**
-- Company name/logo — Finnhub REST `/stock/profile2` (free tier), one call per ticker in the final blended top 10 (10 tickers, not 20 — one list now, not two separate top-10s)
-- News — reuse existing Finnhub `/company-news` (already planned/free elsewhere) rather than yfinance's unofficial `.news` scrape, one call per ticker — also used by `#31`'s ticker detail page News section (same call, fetched once on page load there instead of on this panel's 30s cadence)
-- **Live-tested against a real Finnhub key — 2026-08-02, resolves both the tier question and the ETF-support question:**
-  - `/stock/profile2?symbol=AAPL` returned full data on this key — **confirmed free tier, not premium-blocked**. (A 2020 Finnhub GitHub issue had said this endpoint moved to premium; that's evidently stale or reversed since — current behavior is what matters, not that historical note.) Response included a working logo URL (`https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/AAPL.png` — PNG for this ticker, format not guaranteed consistent across tickers).
-  - `/stock/profile2?symbol=SPY` (ETF) returned **`{}`** — a completely empty object, not an error, not null fields, just nothing. Confirmed: this endpoint has zero data for ETF symbols (no name, no logo, no market cap). Matches the suspicion that a *company* profile endpoint has nothing to say about a fund.
-  - `/company-news?symbol=SPY` (ETF), by contrast, **works fine** — 115 real articles came back, same shape/quality as AAPL's 245. News is not broken for ETFs, only the profile call is.
-- **Implication for ETF rows:** name comes from yfinance instead (`longName`/`shortName`, already present in the quote payload used for ranking — no gap there). Logo has no source at all for ETFs — Finnhub returns nothing, and yfinance has no logo/image field either (checked `Ticker.info` directly, zero matches for any logo/image/icon-named key). ETF rows keep the existing colored-initial placeholder rather than a real image; only stock rows in the blended list will show a real logo.
-- Finnhub stays scoped to name/logo/news only — price/market cap/volume/AUM all come from yfinance, not Finnhub (considered routing price through Finnhub's real-time quote instead, backed off it — no verified freshness gap over yfinance's own numbers for this use case, and it would've added a third Finnhub call per ticker against the free tier's 60-calls/minute cap for no confirmed benefit)
-
-**Refresh:** SWR polling, 30-second interval — same convention as `#10.1`/`#10.4`, not websockets (yfinance has no streaming API; Finnhub's websocket is scoped to `StockAlert`'s fixed user-configured list in `#4`, not a rotating discovery ranking sourced from a different provider). 20 Finnhub calls/refresh (10 tickers × 2 calls) stays comfortably under the 60/min free-tier cap at this interval, server-side-cached and shared across all connected clients rather than one Finnhub round-trip per browser poll — but see "Known cost asymmetry" above, since the yfinance side of a refresh cycle isn't uniformly cheap the way the Finnhub side is.
-
-**`GET /api/market/trending`** (new route, no `category` param — one blended list, not filterable by category):
-- Returns `[{ticker, name, price, change_pct, volume, market_cap, total_assets, asset_type, news: [...]}]` — `market_cap` populated for stocks, `total_assets` populated for ETFs, the other left null per row
-
-**`TrendingAssetsPanel` component (`/portfolio`):**
-- No segmented control — single table, one blended ranked list
-- Table: ticker, name, price, % change (color-coded), size (market cap or AUM depending on `asset_type`), volume, category badge (`Stock`/`ETF`), news-link icon
-
-### Why (context)
-
-Splitting sourcing (yfinance for ranking/quote/history, Finnhub for metadata/news/validation) keeps each provider doing what it's already trusted for elsewhere in this codebase — Finnhub's official REST for anything that needs to be reliable (profile, news), yfinance's unofficial-but-free surface for the bulk/discovery data (screener ranking, quote fields riding along with it, historical bars) that has no free official equivalent. Avoids adding a paid Finnhub tier (movers/screener endpoints are premium-only) just for this feature, and avoids splitting the same displayed numbers (price, market cap, volume) across two providers for no verified benefit.
-
-A single blended list over two category tabs because ranking is fundamentally about volume/activity, and there's no reason that comparison should stop at an asset-type boundary — big ETFs like SPY/QQQ routinely post some of the single highest raw share volumes on US markets, often outranking individual stocks, so a genuine blended-by-volume list plausibly mixes both types rather than being dominated by one.
-
-### Acceptance criteria
-
-- [ ] Curated ETF candidate list defined (not yet — only 5 sample tickers proven to work mechanically)
-- [ ] `get_trending_stocks()` returns stock candidates via yfinance `most_actives`, including price/change_pct/market_cap/volume from the same call
-- [ ] `get_trending_etfs()` returns ETF candidates from the curated list via per-ticker `.info` calls, including `total_assets`
-- [ ] Blended merge produces a single top-10 sorted by volume across both pools, each row tagged with `asset_type`
-- [x] Finnhub ETF-support verified live — confirmed 2026-08-02: `/stock/profile2` returns `{}` for ETFs (no logo/name/data), `/company-news` works fine for both. ETF rows use yfinance's name + no logo (placeholder fallback); stock rows use Finnhub's name/logo
-- [ ] Each stock row is enriched with Finnhub `/stock/profile2` name/logo; every row (stock and ETF) gets `/company-news` headlines
-- [ ] `GET /api/market/trending` returns correctly-shaped blended data
-- [ ] `TrendingAssetsPanel` renders on `/portfolio` as a single table (no tabs), auto-refreshes every 30 seconds
 
 ---
 

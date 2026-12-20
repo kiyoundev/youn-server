@@ -46,7 +46,7 @@ A self-hosted notification system running on a Raspberry Pi 5 that:
 28. As a user, I want all API routes protected by a shared API key, so that my watchlist data cannot be read or modified by others on the same network.
 29. As a user, I want the system to auto-start on Pi reboot, so that alerts continue without manual intervention after a power outage.
 30. As a user, I want the system to run entirely on my home hardware with no ongoing cloud costs, so that it remains free to operate.
-31. As a user, I want to see the top 10 trending stocks and ETFs plus major indices on my portfolio page, so that I can spot popular assets without searching for them.
+31. As a user, I want to see the top 10 most traded stocks and ETFs on my portfolio page, so that I can spot popular assets without searching for them.
 32. As a user, I want to click any ticker on my portfolio page (a holding, a watchlist alert, or a trending asset) and see its full chart and market details, so that I can research it without leaving the app.
 
 ## Implementation Decisions

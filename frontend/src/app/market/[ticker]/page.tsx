@@ -14,10 +14,12 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { stockWatchlistData } from "@/lib/mock-portfolio";
 import { MarketDetailChart, type ChartPoint } from "@/components/ui/market-detail-chart";
 import { RecentActivityCard } from "@/components/ui/recent-activity-card";
+import { TickerLogo } from "@/components/ui/ticker-logo";
 import { createStockAlert, updateStockAlert, deleteStockAlert, type StockAlert } from "@/lib/api/stock-alerts";
 import { ApiError } from "@/lib/api/api-client";
 import { toast } from "@/lib/toast";
 import { DATE_RANGES, type DateRange, getMarketHistory } from "@/lib/api/market";
+import { POSITIONS_KEY, getPositions } from "@/lib/api/positions";
 import {
   type Activity,
   getActivitiesForTicker,
@@ -300,9 +302,18 @@ export default function MarketDetailPage() {
   const detail = useMemo(() => getMarketDetail(ticker), [ticker]);
   const position = useMemo(() => getPositionForTicker(ticker), [ticker]);
   const activities = useMemo(() => getActivitiesForTicker(ticker), [ticker]);
+  // The listing to chart comes from the real ledger. The mock holdings above list
+  // some US tickers as CAD, which loaded the CAD listing's prices.
+  const { data: heldPositions, error: positionsError } = useSWR(POSITIONS_KEY, getPositions);
+  const heldCurrency = heldPositions?.find((p) => p.symbol === ticker)?.native_currency;
+  const logoCurrency = heldCurrency ?? (/\.(TO|V|NE|CN)$/i.test(ticker) ? "CAD" : "USD");
 
   // No refreshInterval — a past bar never changes; only a range change (new key) refetches.
-  const { data: history } = useSWR([ticker, selectedRange], () => getMarketHistory(ticker, selectedRange, position?.currency));
+  // Waits for the holdings, so a CAD holding never flashes the US chart first. If
+  // they fail to load, chart the ticker as written.
+  const { data: history } = useSWR(heldPositions || positionsError ? [ticker, selectedRange, heldCurrency] : null, () =>
+    getMarketHistory(ticker, selectedRange, heldCurrency),
+  );
   const chartData = useMemo(() => history?.map((p) => ({ date: p.date, value: p.close })) ?? [], [history]);
 
   const firstPoint = chartData[0]?.value ?? detail.currentPrice;
@@ -341,7 +352,8 @@ export default function MarketDetailPage() {
       {/* Header */}
       <div className="flex justify-between">
         <div className="flex items-center gap-3">
-          <div className="h-10 w-10 shrink-0 rounded-lg" style={{ backgroundColor: detail.logoColor }} />
+          {/* Keyed so the logo's fallback state resets when the route moves to another ticker. */}
+          <TickerLogo key={`${ticker}-${logoCurrency}`} symbol={ticker} currency={logoCurrency} className="h-10 w-10 rounded-lg text-[10px]" />
           <Label className="text-lg font-medium">{ticker}</Label>
           <Label className="text-muted-foreground">{detail.name}</Label>
         </div>

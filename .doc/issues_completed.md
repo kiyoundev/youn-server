@@ -877,6 +877,60 @@ User wants portfolio insights in-app while continuing to trade directly on Wealt
 
 ---
 
+## [x] Issue #30 — Trending/Popular Assets (Portfolio)
+
+**Type:** feat / AFK
+**Estimate:** ~4h
+**Blocked by:** #19
+**Done:** 2026-12-20
+
+### What was built
+
+A single blended top-10 "Popular Assets" list on `/portfolio`, stocks and ETFs together, ranked by **dollar volume** (price × share volume). Share volume alone favours cheap shares and leveraged ETFs. No indices: an index is not a tradeable instrument, and the ETFs that track it cover that exposure.
+
+**Data (yfinance only, pinned `yfinance==1.9.0` for `ETFQuery`):**
+
+| Pool | Filter | Fetched |
+|---|---|---|
+| Stocks | US, market cap ≥ $50B | 50, by day volume |
+| ETFs | US, net assets ≥ $1B | 50, by day volume |
+
+Yahoo can only sort by share volume, so both pools over-fetch and `services/trending.py` re-ranks the merged rows. A quote missing symbol, price, change % or volume, with a non-finite or non-numeric value, or with no volume, is skipped. No Finnhub calls.
+
+**Caching and failures (`TrendingService`):** 30s cache shared by all clients, one lock so concurrent expiries make one round trip, 5s timeout per screener call. If Yahoo fails, the last good list is served with `stale: true`; with no good list yet, the route answers 503. A failure is cached 5s. A pool with no usable row counts as a failure.
+
+**Route:** `GET /api/market/trending` → `{items, stale, fetched_at}`; each item has `ticker`, `name`, `price`, `change_pct`, `volume`, `dollar_volume`, `size` (market cap for a stock, net assets for an ETF) and `asset_type`.
+
+**Frontend (`components/tiles/popular-assets-tile.tsx`):** the existing carousel and card design, now fed by the route every 30s. Each card shows logo, ticker, `Stock`/`ETF` badge, full name, `Cap` or `AUM`, volume, price (`$x USD`), change and "View Details". Stale data gives every card a dashed border and an info tooltip with the time of the data. `TickerLogo` also went onto the ticker detail page header, and Holdings values now show the currency after the amount.
+
+### Changed from the original write-up
+
+- One `ETFQuery` call replaced the hand-curated ETF list and its per-ticker `.info` calls.
+- Ranked by dollar volume instead of share volume.
+- Finnhub profile (name, logo) and news were dropped. Ticker news moved to #46, now part of #69.
+- The carousel was kept instead of a table.
+- One `size` field replaced `market_cap` and `total_assets`.
+
+### Known limits
+
+- Behaviour before the US market opens has not been checked. If Yahoo reports no volume then, the last good list is served as stale, or 503 if there is none.
+- Some ETFs (IWM, VOO) have no logo on the CDN and show the text box.
+- Cards do not show dollar volume, the value they are ranked by.
+- The ticker detail page behind "View Details" is still mostly mock data (#69).
+- No frontend tests (#29).
+
+### Acceptance criteria
+
+- [x] `GET /api/market/trending` returns a top 10 of stocks and ETFs pooled, ranked by dollar volume
+- [x] Each row carries ticker, name, price, change %, volume, dollar volume, size and `asset_type`
+- [x] The result is cached 30s server-side and shared
+- [x] A Yahoo failure serves the last good list as stale, or 503 if there is none
+- [x] `/portfolio` shows the list in the existing carousel, refreshing every 30s, with loading, error, empty and stale states
+- [x] Cards show a logo (or text fallback) and link to `/market/[ticker]`
+- [x] Backend tests cover ranking, caching, failures and the route
+
+---
+
 ## Group 6 — iOS
 
 ---

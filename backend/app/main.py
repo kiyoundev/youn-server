@@ -22,6 +22,7 @@ from app.services.prices import PriceService
 from app.services.scraper.patchright_scraper import PatchrightScraper
 from app.services.stocks import FinnhubClient
 from app.services.synology import synology_client
+from app.services.trending import TrendingService
 
 logging.basicConfig(
     level=settings.log_level.upper(),
@@ -78,6 +79,7 @@ async def lifespan(app: FastAPI):
     app.state.finnhub = finnhub
     app.state.prices = price_service
     app.state.asset_types = AssetTypeService()
+    app.state.trending = TrendingService()
     app.state.ledger_cache = LedgerCache()
     app.state.scheduler = scheduler
     app.state.dispatch_task = dispatch_task

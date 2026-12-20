@@ -1,18 +1,43 @@
-"""Per-ticker price history; Ticker-scoped rather than nested under positions/stockalerts
-a browsed-but-unheld ticker still has a price history, with no Position or StockAlert required to exist."""
+"""Market data routes: the popular-assets list and per-ticker price history. History is
+ticker-scoped rather than nested under positions/stockalerts: a browsed-but-unheld ticker still has a
+price history, with no Position or StockAlert required to exist."""
 
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 
-from app.schemas.market import MarketHistoryPoint
+from app.schemas.market import MarketHistoryPoint, TrendingResponse
 from app.services.stocks import DateRange, FinnhubClient
+from app.services.trending import TrendingService, TrendingUnavailable
 
 router = APIRouter()
 
 
 def get_finnhub_client(request: Request) -> FinnhubClient:
     return request.app.state.finnhub
+
+
+def get_trending_service(request: Request) -> TrendingService:
+    return request.app.state.trending
+
+
+@router.get(
+    "/api/market/trending",
+    response_model=TrendingResponse,
+    summary="Get popular stocks and ETFs",
+    description=(
+        "Up to ten large US stocks and ETFs, ranked by dollar volume (price x "
+        "shares traded), cached for 30 seconds. If Yahoo fails, the last good "
+        "list is returned with stale=true; 503 if there has never been one."
+    ),
+)
+async def get_trending(
+    service: TrendingService = Depends(get_trending_service),
+) -> TrendingResponse:
+    try:
+        return await service.get_trending()
+    except TrendingUnavailable:
+        raise HTTPException(status_code=503, detail="Popular assets unavailable")
 
 
 @router.get(

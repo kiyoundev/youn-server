@@ -8,12 +8,10 @@ import { PortfolioLineChart } from "@/components/ui/portfolio-line-chart";
 import { AllocationDonutChart } from "@/components/ui/allocation-donut-chart";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
-import { Carousel, CarouselContent, CarouselItem, CarouselPrevious, CarouselNext, type CarouselApi } from "@/components/ui/carousel";
 import { stockWatchlistData } from "@/lib/mock-portfolio";
-import { mockMarketDetails } from "@/lib/mock-market";
+import { PopularAssetsTile } from "@/components/tiles/popular-assets-tile";
 import { POLL_INTERVAL_MS } from "@/lib/polling";
 import { DATE_RANGES, type DateRange } from "@/lib/api/market";
 import {
@@ -31,17 +29,9 @@ import { TickerLogo } from "@/components/ui/ticker-logo";
 import { Spinner } from "@/components/ui/loading-screen";
 import { ApiError } from "@/lib/api/api-client";
 
-// Curated tickers featured on this page — full company/market data lives in
-// mock-market.ts (single source of truth, also used by /market/[ticker]).
-const POPULAR_ASSET_TICKERS: (keyof typeof mockMarketDetails)[] = ["AAPL", "NVDA", "SPY", "QQQ"];
-
-function fmtCompact(value: number) {
-  return value.toLocaleString("en-US", { notation: "compact", maximumFractionDigits: 1 });
-}
-
-// Money in the holding's own currency, with the code ("USD 210.00"), as before.
+// Money in the holding's own currency, with the code after it ("$210.00 USD").
 function fmtMoney(value: number, currency: string) {
-  return value.toLocaleString("en-US", { style: "currency", currency, currencyDisplay: "code" });
+  return `$${value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${currency}`;
 }
 
 // Whole shares from 1 up; two decimals below 1 so a small holding never reads "0".
@@ -76,9 +66,6 @@ function priceNote(status: PriceStatus, asOf: string | null) {
 
 export default function PortfolioPage() {
   const [selectedRange, setSelectedRange] = useState<DateRange>("1W");
-  const [popularAssetsApi, setPopularAssetsApi] = useState<CarouselApi>();
-  const [canScrollPrev, setCanScrollPrev] = useState(false);
-  const [canScrollNext, setCanScrollNext] = useState(false);
 
   // Two independent keys, so one failing doesn't blank the other. Both routes
   // price through the same shared 15s server cache, so the pair costs one
@@ -182,29 +169,8 @@ export default function PortfolioPage() {
       : null;
   const growthRateText = growthRatePct !== null ? `${Math.round(growthRatePct * 100)}%` : allHistoryLoading ? "…" : "—";
 
-  // Tracks the Popular Assets carousel's own prev/next button state — synced
-  // to popularAssetsApi (embla), not to anything this page owns. Re-subscribes
-  // only when the api instance itself changes (mounts once carousel is ready).
-  useEffect(() => {
-    if (!popularAssetsApi) return;
-    const onSelect = () => {
-      setCanScrollPrev(popularAssetsApi.canScrollPrev());
-      setCanScrollNext(popularAssetsApi.canScrollNext());
-    };
-    onSelect();
-    popularAssetsApi.on("select", onSelect);
-    popularAssetsApi.on("reInit", onSelect);
-    return () => {
-      popularAssetsApi.off("select", onSelect);
-      popularAssetsApi.off("reInit", onSelect);
-    };
-  }, [popularAssetsApi]);
-
   // "q" cycles the chart's date-range selector — a page-wide window listener,
-  // unrelated to the carousel above (different target, different lifecycle:
-  // attaches once on mount, [] dep, never re-subscribes). Kept as its own
-  // effect rather than merged with the one above so this doesn't get torn
-  // down/re-attached every time popularAssetsApi changes.
+  // attached once on mount.
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLElement && ["INPUT", "TEXTAREA"].includes(e.target.tagName)) {
@@ -296,83 +262,7 @@ export default function PortfolioPage() {
         </div>
       </div>
       <div className="flex flex-col bg-card p-4 rounded-lg gap-4">
-        <Carousel opts={{ align: "start" }} setApi={setPopularAssetsApi} className="w-full">
-          <div className="flex items-center justify-between">
-            <Label className="text-lg font-medium">Popular Assets</Label>
-            <div className="flex gap-2">
-              <CarouselPrevious className="static rounded-lg" />
-              <CarouselNext className="static rounded-lg" />
-            </div>
-          </div>
-          <div
-            style={{
-              maskImage: `linear-gradient(to right, ${canScrollPrev ? "transparent, black 32px" : "black"}, ${
-                canScrollNext ? "black calc(100% - 32px), transparent" : "black"
-              })`,
-              WebkitMaskImage: `linear-gradient(to right, ${canScrollPrev ? "transparent, black 32px" : "black"}, ${
-                canScrollNext ? "black calc(100% - 32px), transparent" : "black"
-              })`,
-            }}
-          >
-            <CarouselContent className="-ml-4 mt-2">
-              {POPULAR_ASSET_TICKERS.map((ticker) => {
-                const asset = mockMarketDetails[ticker];
-                const changeAmount = asset.currentPrice - asset.open;
-                const changePercent = asset.open !== 0 ? (changeAmount / asset.open) * 100 : 0;
-                const isChangeUp = changePercent > 0;
-                const changeColor = isChangeUp ? "var(--status-success)" : "var(--status-error)";
-                return (
-                  <CarouselItem key={ticker} className="basis-[350px]">
-                    <Card className="p-3 bg-muted/50 ring-inset">
-                      <div className="flex items-stretch gap-2">
-                        <div
-                          className="h-[50px] w-[50px] rounded flex items-center justify-center text-white font-medium"
-                          style={{ backgroundColor: asset.logoColor }}
-                        >
-                          {ticker.replace("^", "").slice(0, 1)}
-                        </div>
-                        <div className="flex flex-col flex-1 justify-between p-1">
-                          <div className="flex items-center gap-2">
-                            <Label className="h-5 items-center text-[14px] font-normal">{asset.name}</Label>
-                            <Badge variant="outline" className="text-[10px] px-1.5 py-0">
-                              {asset.assetCategory}
-                            </Badge>
-                          </div>
-                          <div className="flex h-4 items-stretch gap-1.5">
-                            {asset.marketCap > 0 && (
-                              <Label className="items-center text-[12px] font-normal text-brand-500">{fmtCompact(asset.marketCap)} Cap</Label>
-                            )}
-                            {asset.marketCap > 0 && asset.volume > 0 && <Separator orientation="vertical" />}
-                            {asset.volume > 0 && (
-                              <Label className="items-center text-[12px] font-normal text-brand-500">Vol {fmtCompact(asset.volume)}</Label>
-                            )}
-                          </div>
-                        </div>
-                        <div className="flex flex-col justify-center">
-                          <Label className="h-5 items-center whitespace-nowrap text-[14px] font-normal">
-                            {asset.currentPrice.toLocaleString("en-US", {
-                              style: "currency",
-                              currency: asset.currency,
-                              currencyDisplay: "code",
-                            })}
-                          </Label>
-                          <Label className="h-4 items-center whitespace-nowrap text-[12px] font-normal" style={{ color: changeColor }}>
-                            {isChangeUp ? "+" : ""}
-                            {changePercent.toFixed(2)}% ({isChangeUp ? "+" : ""}
-                            {changeAmount.toFixed(2)})
-                          </Label>
-                        </div>
-                      </div>
-                      <Button variant="outline" className="border-0" render={<Link href={`/market/${encodeURIComponent(ticker)}`} />}>
-                        View Details
-                      </Button>
-                    </Card>
-                  </CarouselItem>
-                );
-              })}
-            </CarouselContent>
-          </div>
-        </Carousel>
+        <PopularAssetsTile />
       </div>
       {/* Bottom Section */}
       <div className="flex gap-4 w-full">

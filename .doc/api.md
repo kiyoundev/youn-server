@@ -67,7 +67,7 @@ One `Product` (shared name + target price) can have many `Listing` rows (one per
 | `POST` | `/api/stockalerts/{id}/analyze` | Manually trigger TradingAgents for this ticker — 404 if alert not found |
 | `GET` | `/api/stockalerts/{id}/analysis` | List analysis results — query: `?limit=10` — 404 if alert not found |
 
-**Current consumer:** `/portfolio`'s Watchlist tile reads `GET /api/stockalerts` — but the endpoint itself is generic (all alerts, no section/tile scoping), it's just the only thing calling it today. Config data only (target price, direction, `run_analysis`, etc.) — holdings and price-history data live on a separate, ticker-scoped set of routes instead: see "Positions, Portfolio & Market History" below. A richer per-ticker details endpoint (trending/popular assets) is still planned, not yet built: `.doc/issues.md` `#30` (`/api/market/trending`), `#31` (`/api/market/{ticker}/details`).
+**Current consumer:** `/portfolio`'s Watchlist tile reads `GET /api/stockalerts` — but the endpoint itself is generic (all alerts, no section/tile scoping), it's just the only thing calling it today. Config data only (target price, direction, `run_analysis`, etc.) — holdings and price-history data live on a separate, ticker-scoped set of routes instead: see "Positions, Portfolio & Market History" below. A richer per-ticker details endpoint (`/api/market/{ticker}/details`) is planned, not yet built: `.doc/issues.md` `#69`.
 
 `direction`: `"above"` or `"below"`. **POST** validates ticker via Finnhub REST on creation — returns 400 if invalid, 409 if an alert for this `(ticker, direction, alert_type)` triple already exists (active or paused). (yfinance is used only for `/history`-style chart data, not validation.)
 
@@ -131,6 +131,7 @@ There is no read endpoint for holdings here — see "Positions, Portfolio & Mark
 | `GET` | `/api/portfolio/summary` | Per-currency subtotals, cash, CAD balance, invested cost basis |
 | `GET` | `/api/portfolio/history` | `[{date, value, total_deposits_cad}]` for the portfolio overview chart — query: `?range=` |
 | `GET` | `/api/market/{ticker}/history` | `[{date, close}]` for one ticker's chart — query: `?range=&native_currency=` |
+| `GET` | `/api/market/trending` | Top 10 US stocks and ETFs by dollar volume — no parameters |
 
 None of these read a `Position` table — there isn't one (issue #19, #23). Holdings, cash and this history are all derived on read from the committed `Activity` ledger via `compute_positions`/`portfolio_history.py`; nothing here is stored pre-aggregated.
 
@@ -142,7 +143,9 @@ None of these read a `Position` table — there isn't one (issue #19, #23). Hold
 
 **GET /api/portfolio/history** — `value` is the account's total CAD value on that date (actual historical holdings + cash, so a deposit shows as a visible jump — this is the chart line itself). `total_deposits_cad` is a different, narrower figure: cumulative net external cash (`MoneyMovement` rows only — a `Trade` just reallocates money already in the account, never counted) from the ledger's start through that date. The frontend never shows `total_deposits_cad` directly; it uses the *difference* between the range's first and active (hovered, or latest-if-unhovered) points to strip deposits back out of the raw `value` diff for the range %/$ change badge, with the active point's own total as the % denominator. This replaced an earlier "today's fixed holdings, backfilled" approach that didn't reproduce Wealthsimple's own reported returns; the deposit-diff formula does, verified against a real account (exact match on multi-month ranges once a live-quote gap between data sources was accounted for).
 
-**GET /api/market/{ticker}/history** — works for any ticker, held or not (Popular Assets, ad-hoc search, same reusability reasoning as #31's planned `/details` endpoint). `native_currency` should be passed when the ticker is a known holding (routes a CDR like `AVGO` through yfinance's `.TO`-suffixed quote instead of its US listing); omitted for a ticker with no known native currency.
+**GET /api/market/{ticker}/history** — works for any ticker, held or not (Popular Assets, ad-hoc search, same reusability reasoning as #69's planned `/details` endpoint). `native_currency` should be passed when the ticker is a known holding (routes a CDR like `AVGO` through yfinance's `.TO`-suffixed quote instead of its US listing); omitted for a ticker with no known native currency.
+
+**GET /api/market/trending** — `{items, stale, fetched_at}`, at most 10 items ranked by `dollar_volume` (price × share volume), from Yahoo's screener (US stocks with market cap ≥ $50B, US ETFs with net assets ≥ $1B). Each item: `ticker`, `name`, `price` (USD), `change_pct` (1.23 means +1.23%), `volume`, `dollar_volume`, `size` (market cap for a stock, net assets for an ETF; may be `null`) and `asset_type` (`"stock"` or `"etf"`). Cached 30s server-side. If Yahoo fails, the last good list is returned with `stale: true` and its original `fetched_at`; if there has never been one, `503` `{"detail": "Popular assets unavailable"}`.
 
 ### TradingAgents Management
 

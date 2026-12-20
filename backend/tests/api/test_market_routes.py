@@ -1,11 +1,14 @@
-"""Tests for GET /api/market/{ticker}/history (issue #23)."""
+"""Tests for the /api/market routes: price history (issue #23) and trending (#30)."""
 
+from datetime import datetime, timezone
 from unittest.mock import AsyncMock
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.api import market
+from app.schemas.market import TrendingAsset, TrendingResponse
+from app.services.trending import TrendingUnavailable
 
 
 def _client(finnhub) -> TestClient:
@@ -67,3 +70,60 @@ def test_an_upstream_failure_is_an_empty_list_not_an_error() -> None:
 
     assert response.status_code == 200
     assert response.json() == []
+
+
+def _trending_client(service) -> TestClient:
+    app = FastAPI()
+    app.include_router(market.router)
+    app.dependency_overrides[market.get_trending_service] = lambda: service
+    return TestClient(app, raise_server_exceptions=False)
+
+
+def test_trending_returns_the_service_result() -> None:
+    service = AsyncMock()
+    service.get_trending.return_value = TrendingResponse(
+        items=[
+            TrendingAsset(
+                ticker="AAPL",
+                name="Apple Inc.",
+                price=330.0,
+                change_pct=1.5,
+                volume=1000,
+                dollar_volume=330_000.0,
+                size=None,
+                asset_type="stock",
+            )
+        ],
+        stale=True,
+        fetched_at=datetime(2026, 1, 2, 15, 30, tzinfo=timezone.utc),
+    )
+
+    response = _trending_client(service).get("/api/market/trending")
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "items": [
+            {
+                "ticker": "AAPL",
+                "name": "Apple Inc.",
+                "price": 330.0,
+                "change_pct": 1.5,
+                "volume": 1000,
+                "dollar_volume": 330_000.0,
+                "size": None,
+                "asset_type": "stock",
+            }
+        ],
+        "stale": True,
+        "fetched_at": "2026-01-02T15:30:00Z",
+    }
+
+
+def test_trending_with_nothing_to_serve_is_a_503() -> None:
+    service = AsyncMock()
+    service.get_trending.side_effect = TrendingUnavailable
+
+    response = _trending_client(service).get("/api/market/trending")
+
+    assert response.status_code == 503
+    assert response.json() == {"detail": "Popular assets unavailable"}

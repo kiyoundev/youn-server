@@ -13,7 +13,7 @@ A single blended top-10 "Popular Assets" list on `/portfolio` — stocks and ETF
 | ETF filter | none | `ETFQuery`: US, `fundnetassets ≥ $1B`. No volume floor. |
 | Finnhub | `/stock/profile2` (stocks only) for name/logo + `/company-news` per row | **None.** Name from the yfinance quote, logo from the existing `TickerLogo` (Wealthsimple CDN, text fallback). |
 | News | News-link icon per row | **Dropped.** News on the detail page is #46 (open); rows link to `/market/[ticker]`. |
-| Layout | Table | Table (replaces the carousel) |
+| Layout | Table | **Existing carousel and card design kept**, fed by live data (changed 2026-12-20) |
 | Failure | not specified | Last good list with `stale: true`; 503 only when nothing was ever fetched |
 | yfinance | `>=0.2,<0.3` | Exact pin `1.9.0`, as the first commit of this issue |
 
@@ -29,7 +29,7 @@ A single blended top-10 "Popular Assets" list on `/portfolio` — stocks and ETF
 ### Target State
 - New `TrendingService` (`backend/app/services/trending.py`) built once in lifespan (`app.state.trending`), shared by all requests, owning the 30 s cache, a lock and the last-good result.
 - New route `GET /api/market/trending` (`/api/market/trending` and `/api/market/{ticker}/history` differ in path depth, so route order does not matter).
-- `/portfolio` renders a Popular Assets table from that route, polled at `POLL_INTERVAL_MS` (30 s) with SWR, same convention as the Holdings tile.
+- `/portfolio` renders the Popular Assets carousel from that route, polled at `POLL_INTERVAL_MS` (30 s) with SWR, same convention as the Holdings tile.
 
 ## Impact & Risk
 
@@ -41,8 +41,8 @@ A single blended top-10 "Popular Assets" list on `/portfolio` — stocks and ETF
 - **`backend/app/main.py`** — `app.state.trending = TrendingService()`
 - **`backend/tests/...`** (new files) — service and route tests
 - **`frontend/src/lib/api/market.ts`** — `getTrending()` + types
-- **`frontend/src/components/tiles/popular-assets-tile.tsx`** (new) — the table tile
-- **`frontend/src/app/portfolio/page.tsx`** — remove carousel, mock list and embla state; mount the tile
+- **`frontend/src/components/tiles/popular-assets-tile.tsx`** (new) — the carousel tile, moved out of `page.tsx`
+- **`frontend/src/app/portfolio/page.tsx`** — move carousel and embla state into the tile, delete the mock list; mount the tile
 - **`.doc/issues.md`** — correct the #30 write-up, log follow-up issues
 
 ### Dependencies

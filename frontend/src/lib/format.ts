@@ -49,3 +49,8 @@ export function fmtCadEquivalent(amount: number, currency: string | null, rates:
   const cad = toCad(amount, currency, rates);
   return cad === null ? null : `$${Math.round(cad).toLocaleString("en-US")} CAD`;
 }
+
+// 1_234_000 -> "1.2M".
+export function fmtCompact(value: number): string {
+  return value.toLocaleString("en-US", { notation: "compact", maximumFractionDigits: 1 });
+}
