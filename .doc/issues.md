@@ -35,7 +35,7 @@ Quick-jump index, grouped by what part of the app each issue touches — not the
 ✅ #3, ✅ #24, 🔀 #10.1 (→#36), ✅ #10.2 (testing skipped), 🔀 #10.3 (→#36), ✅ #36, ✅ #39, ✅ #15,  ✅ #40, ✅ #41, ✅ #44, ✅ #45, ✅ #47, ✅ #48, ✅ #50, ✅ #51, ⬜ #52, ✅ #53, ✅ #54, ⬜ #56, ✅ #57, ⬜ #58, ⬜ #59, ✅ #60, ⬜ #61, ⬜ #62, ✅ #63, ⬜ #64, ⬜ #65
 
 **Stocks / Portfolio**
-✅ #4, ✅ #10.4, ⬜ #10.6, ⬜ #11, ✅ #19, ✅ #23, ✅ #30, ✅ #31, ⬜ #35, ⬜ #37, ⬜ #38, ⬜ #46, ✅ #76, ⬜ #77
+✅ #4, ✅ #10.4, ⬜ #10.6, ⬜ #11, ✅ #19, ✅ #23, ✅ #30, ✅ #31, ⬜ #35, ⬜ #37, ⬜ #38, 🔀 #46 (→#69), ⬜ #69, ✅ #76, ⬜ #77, ⬜ #78, ⬜ #79
 
 **TradingAgents / AI Chat**
 ✅ #9, ✅ #17, ⬜ #42, ✅ #25, ⬜ #26, ⬜ #27, ⬜ #28, ⬜ #49
@@ -119,6 +119,9 @@ Quick-jump index, grouped by what part of the app each issue touches — not the
 | ✅ Done | #63 | Wrong Currency Inferred (Dickies CA Parsed as USD) + Manual Currency Override | fix / AFK | ~2.5h | None |
 | ✅ Done | #76 | Real Allocation Donut & Growth Rate on /portfolio | feat / AFK | ~2.5h | #19, #23 |
 | ⬜ Open | #77 | Manual GIC Entry (Principal, Rate, Term) | feat / AFK | ~4h | None (soft: #76) |
+| ⬜ Open | #69 | Ticker Detail Page: Wire All Real Data (includes #46) | feat / AFK | ~8h | #19 |
+| ⬜ Open | #78 | Fetch Timeouts + Tiered Price/History Caching | feat / AFK | ~3h | None |
+| ⬜ Open | #79 | Replace Deprecated `Ticker.fast_info` | fix / AFK | ~1h | None |
 
 **Total estimated:** ~111.75h *(was ~61h — saved ~12h by switching to Pushover: #5 reduced 8h→2h, #12 removed 6h, #13 no longer needs APNs key setup; +6h for #21/#22 overview dashboard, +3h for #23 stock history chart, +1h for #21's services/schedules tiles, +1h for #21.5 Synology storage status API; +6h for #24 wishlist Product/Listing model split; +9.5h for #25–#28 AI chat feature; +3h for #29 frontend test suite; +1h for #34 DNS ad blocking; #10.1 (~2h) + #10.3 (~1.5h) merged into #36 (~6h) — net +2.5h for SSE backend surface: broadcast hook, streaming route, streaming proxy, frontend EventSource wiring; +4h for #37 extending SSE to stock ticks; +3h for #38 earnings calendar; +2h for #10.6 ticker watchlist, split out of #10.4 mid-implementation once the star icon was found to be the real watchlist-membership mechanism; +0.75h for #13.1 Tailscale subnet routing, split out of #13 once discovered the NAS isn't itself a Tailscale node and needs a subnet route through the Pi; +2.5h for #42 TradingAgents-on-Pi LLM provider/report migration/storage, split out of #13 once its step 8 was found to need an LLM API key that was never provisioned; +1h for #43 Tailscale HTTPS for the frontend, split out of #13 once its watchlist page was found to crash on plain HTTP — Web Locks API needs a secure context; +5h for #39/#40/#41, never added to this tracker table when written up (~1.5h + the ~2h→3h `#41` re-estimate after spec'ing its "Processing" UI state and concurrency bound in detail before implementation); +0.5h for `#40`'s own re-estimate (~30min→1h) after adding periodic browser-context recycling for long-uptime resilience, discussed before implementation)*
 
@@ -170,6 +173,7 @@ Quick-jump index, grouped by what part of the app each issue touches — not the
 | 37 | **#61** | Restock push notification | ~3h | #54 (soft: #60) |
 | 38 | **#76** | Real allocation donut & growth rate on /portfolio | ~2.5h | #19, #23 |
 | 39 | **#77** | Manual GIC entry (principal, rate, term) | ~4h | — |
+| 40 | **#78** | Fetch timeouts + tiered price/history caching | ~3h | — |
 
 ---
 
@@ -700,6 +704,101 @@ Two surfaces, both in scope for this issue rather than split across two:
 
 ---
 
+## [ ] Issue #78 — Fetch Timeouts + Tiered Price/History Caching
+
+**Type:** feat / AFK
+**Estimate:** ~3h
+**Blocked by:** None
+
+### Why (context)
+
+Raised 2026-12-19 while reviewing timeouts and caches across `/portfolio`. One rule for timeouts (5s for anything a user waits on), and cache times that follow how fast each kind of data changes.
+
+- Chart history has no server cache and no timeout: every history request calls yfinance once per held symbol (page load makes two requests, 1W and ALL).
+- The Finnhub quote timeout is 10s, every other user-facing fetch is 5s.
+- yfinance labels Toronto quotes `exchangeDataDelayedBy: 15`, so a 15s cache on CAD prices buys little freshness.
+
+### Target values
+
+| Data | Cache now | Cache target | Timeout now | Timeout target |
+|---|---|---|---|---|
+| USD price | 15s | 15s | 10s | 5s |
+| CAD price | 15s | 60s (after verifying the delay) | 5s | 5s |
+| Popular assets | 30s | 30s | 5s | 5s |
+| FX rate | 24h refresh | 24h refresh | 10s | 10s (background job) |
+| Holdings | until import | until import | none | none (database read) |
+| Badge type | until restart | until restart | 5s | 5s |
+| Chart history | none | 1D/1W: 60s; 1M and longer: 15min | none | 5s |
+
+### What to build
+
+**1. USD price timeout** — wrap the Finnhub call in `services/prices.py` in a 5s `asyncio.wait_for`. Leave `FinnhubClient.get_price()`'s own 10s alone, so the alert job in `scheduler/jobs.py` is unaffected.
+
+**2. CAD price cache** — during market hours, check that CAD quotes really lag about 15 minutes. If they do, split `_PRICE_TTL_SECONDS` by currency: USD 15s, CAD 60s. If they don't, keep 15s.
+
+**3. Chart history** (`get_price_history()`, used by both the portfolio chart and the ticker detail page)
+
+One yfinance call returns a single bar size, and fine bars only go back so far (5m: about 2 months; 1h: about 2 years; 1d: full history). So per symbol:
+
+| Range | Bars now | Target source | Cache |
+|---|---|---|---|
+| 1D | 5m | own 5m call | 60s |
+| 1W | 1h | own 1h call | 60s |
+| 1M | 1d | slice of one full daily set | 15min |
+| 3M | 1d | slice of one full daily set | 15min |
+| 6M | 1d | slice of one full daily set | 15min |
+| YTD | 1d | slice of one full daily set | 15min |
+| ALL | 1mo | full daily set reduced to monthly | 15min |
+
+- 5s timeout on every yfinance history call.
+- One lock per cache key, as in `services/prices.py`, so concurrent requests share one fetch.
+- On failure, serve the last good data if there is any, and retry after 5s. This matters because `portfolio_history.py` drops a symbol with no price data from the total, which understates the portfolio value.
+- Keep the margin before each range start that carry-forward relies on (including YTD's mid-December start).
+
+### Things to watch
+
+- The full daily call took 0.85s (AAPL) and 0.27s (RY.TO), measured once from the Mac with the market closed. Re-check on the Pi.
+- The Pi has about 8 shared executor threads. Time spent queued counts toward the timeout, and a timed-out call keeps its thread.
+- The chart's last point can lag the live price by up to the cache time.
+- Yahoo's own monthly data for AAPL starts in 1985, daily in 1980. Check that the ALL chart on the detail page does not change unexpectedly.
+
+### Acceptance criteria
+
+- [ ] A hung Finnhub quote gives up after 5s on user-facing routes; the alert job keeps 10s
+- [ ] CAD quote delay checked during market hours, and the CAD cache time set accordingly
+- [ ] Switching between 1M, 3M, 6M, YTD and ALL within 15 minutes calls yfinance once per symbol in total
+- [ ] 1D and 1W are each cached for 60s
+- [ ] A history call that times out or fails serves the last good data, and never caches an empty result as a success
+- [ ] Chart values for every range match the current implementation for the same input data
+
+---
+
+## [ ] Issue #79 — Replace Deprecated `Ticker.fast_info`
+
+**Type:** fix / AFK
+**Estimate:** ~1h *(rough)*
+**Blocked by:** None
+
+### What to build
+
+yfinance 1.9.0 (bumped in #30) warns `'Ticker.fast_info' is deprecated, use 'Ticker.info' instead.` Two places use it:
+
+- `services/prices.py` — last price and currency for CAD quotes
+- `services/asset_types.py` — `quote_type` for the holdings badge
+
+### Things to watch
+
+- `.info` is a heavier call than `fast_info`. Time it before switching, especially for quotes, which run every 15s under a 5s timeout (see #78).
+- Update the fakes in `tests/services/test_prices.py` and `test_asset_types.py`.
+
+### Acceptance criteria
+
+- [ ] Neither service uses `fast_info`
+- [ ] CAD price, currency and asset type match the current values for held tickers
+- [ ] The backend suite passes with no `fast_info` deprecation warning
+
+---
+
 ## Group 9 — AI Chat
 
 Kept separate from Group 4 (AI Analysis) deliberately — Group 4 is the TradingAgents subprocess integration (triggered automatically on stock threshold events); this group is a distinct, user-initiated feature: chatting about a specific report after the fact. Different trigger model, different auth model (Pro-plan/OAuth rather than TradingAgents' own API-key config), no shared code path.
@@ -869,35 +968,9 @@ Surfaced mid-`#13`, checking the actual runtime config before attempting step 8'
 
 ---
 
-## [ ] Issue #46 — Ticker-Relevant News on the Detail Page
+## Issue #46 — Ticker-Relevant News on the Detail Page (merged into #69)
 
-**Type:** feat
-**Estimate:** ~2h
-
-### What to build
-
-Add a news section to the ticker detail page (`market/[ticker]/page.tsx`, built in `#31`), sourced from Finnhub's `/company-news` REST endpoint — the same API this app already talks to for quotes (`FinnhubClient.get_price`) and history (`get_price_history`), no new external dependency.
-
-**Plain REST, not the existing WebSocket — confirmed, not assumed.** The WS connection `FinnhubClient` already holds open only pushes `trade` messages (price ticks); news isn't part of that feed at this app's Finnhub tier, only available via the separate polling `/company-news` endpoint. Fits this app's own established polling-vs-push principle (`keynotes.md`) — a ticker's news doesn't arrive anywhere near tick frequency, so a plain fetch on page-load is the right transport, not something worth building push infra for. Also sidesteps a real scoping mismatch: the existing WS subscription is deliberately limited to `StockAlert`-backed tickers only (`#19`'s design decision), but the detail page can be visited for *any* ticker — a WS-based approach would need to extend that scoping rule for no real benefit.
-
-Concretely:
-- `FinnhubClient.get_company_news(ticker: str, days: int = 7) -> list[dict]` — same `_enabled` gate, try/except-and-log-empty-on-failure pattern as `get_price`/`get_price_history`; caps the returned list (e.g. 20 items) rather than returning Finnhub's full response.
-- New backend route — no existing route file fits (`stock_alerts.py` is alert-CRUD only; there's no `market.py`/ticker-detail route file at all today). `GET /api/market/{ticker}/news` in a new `api/market.py`.
-- Frontend: new card on the ticker detail page, same visual pattern as the existing `RecentActivityCard` — headline (links out to the source article), source name, relative timestamp. Fetched via `useSWR` on mount; a refresh interval is optional, not required, given how slowly this data actually changes.
-
-**Deliberately narrow scope — noted, not solved here:** the ticker detail page's non-alert data (`detail`, logo color, etc.) is currently mocked (`lib/mock-market.ts`'s `getMarketDetail()`), not real. This issue only builds the news piece; it doesn't replace the rest of that mock data, even though the new `market.py` route file created here would be a natural future home for it too.
-
-### Why (context)
-
-Requested directly — user wants ticker-relevant news visible on the detail page while looking up a stock.
-
-### Acceptance criteria
-
-- [ ] Ticker detail page shows recent news for that ticker (headline, source, link, relative timestamp)
-- [ ] Backend route returns real Finnhub company-news data, capped to a reasonable recent window
-- [ ] Gracefully empty (not broken) when a ticker has no recent news, or the Finnhub call fails
-- [ ] No new external dependency — reuses the existing `FinnhubClient`/`FINNHUB_API_KEY`
-- [ ] `lib/mock-market.ts`'s other mocked detail data is untouched — this issue adds news only
+Merged 2026-12-20. The news section is now part of #69, which covers all real data on the ticker detail page.
 
 ---
 
@@ -1115,30 +1188,63 @@ The user rarely buys used, except as a bargain. #60 keeps used offers out of the
 
 ---
 
-## [ ] Issue #69 — Real Quote & Stats on the Ticker Detail Page (Replace `mock-market.ts`)
+## [ ] Issue #69 — Ticker Detail Page: Wire All Real Data (Quote, Stats, Position, Activity, News)
 
 **Type:** feat / AFK
-**Estimate:** ~4h *(rough; to be re-estimated when planned)*
+**Estimate:** ~8h *(rough; to be re-estimated when planned)*
 **Blocked by:** #19 (reuses its `PriceService` cache)
-
-### What to build
-
-`/market/[ticker]` renders real alerts but **mock market data**: `getMarketDetail()` in `frontend/src/lib/mock-market.ts` supplies the price, stats, financials and about text. #31 is marked done, but no backend market routes exist (`backend/app` has no `api/market.py` and no `get_market_details`), so the page still shows invented numbers for any ticker. Found while planning #19.
-
-- Backend `app/api/market.py`: `GET /api/market/{ticker}/details` — current price and currency, open/high/low/volume, 52-week range, market cap, shares outstanding, P/E, exchange, dividend fields (when present) and the company description. Sourced from yfinance (consistent with #30), priced through #19's `PriceService` so the 15s cache and `stale`/`currency_mismatch` handling apply here too.
-- Frontend: replace `getMarketDetail()` on `/market/[ticker]` with a 30s SWR call; keep the mock only for the Popular Assets carousel until #30.
-- #46 (news) and #10.6 (`/api/market/quotes`) are planned to add to the same `market.py` file.
+**Includes:** #46 (ticker news), merged 2026-12-20
 
 ### Why (context)
 
-#19 makes Holdings rows real, but each row links to `/market/{ticker}`, whose detail panel is still mock. #46 deliberately kept its scope to news and left this gap open.
+Holdings rows and Popular Assets cards (#30) link to `/market/[ticker]`, but most of that page still comes from `frontend/src/lib/mock-market.ts`. For a ticker the mock doesn't list, price and stats are generated from the letters of the symbol, so they don't match the card the user clicked.
+
+### Current state and target
+
+| Page part | Source now | Target |
+|---|---|---|
+| Logo (header) | `TickerLogo` (done 2026-12-20) | no change |
+| Company name | mock, or the ticker itself | yfinance `longName` |
+| Headline price | mock | `PriceService` (#19) |
+| Range change badge | mock price against real chart history, so it is wrong | real price against real history |
+| Chart | real (#23) | no change |
+| Alerts | real (#10.4) | no change |
+| Your position card | mock holdings | `GET /api/positions` |
+| Allocation % | mock holdings total | `GET /api/portfolio/summary` / positions |
+| Recent activity and its logo square | mock activities | new route for the ledger's `Activity` rows by symbol, plus `TickerLogo` |
+| Stats (open, bid/ask, last sale, high/low, volume, average volume, 52-week range, exchange) | mock | yfinance `.info` |
+| Dividends | mock | yfinance `.info` |
+| Financials (market cap, shares outstanding, P/E) | mock | yfinance `.info` |
+| About | mock | yfinance `longBusinessSummary` |
+| News | none | Finnhub `/company-news` (from #46) |
+| Watchlist star | mock | stays with #10.6 |
+
+### What to build
+
+- `GET /api/market/{ticker}/details` in `app/api/market.py`: current price and currency (through `PriceService`, so the cache and `stale` / `currency_mismatch` handling apply), plus name, stats, dividend fields, financials and about text from yfinance. Cache the `.info` call, which is the slow one, and give it a 5s timeout (see #78).
+- `GET /api/market/{ticker}/news`: `FinnhubClient.get_company_news(ticker, days=7)` with the same `_enabled` gate and log-and-return-empty handling as `get_price`; cap the list (e.g. 20 items). Plain REST, not the WebSocket, which only pushes trades.
+- A route returning the ledger's activities for one symbol (there is none today; `api/activities.py` only imports and resets).
+- Frontend: replace every `mock-market.ts` call on `/market/[ticker]` with SWR calls (30s for the quote; news fetched on load). News card in the style of `RecentActivityCard`: headline linking to the article, source, relative time.
+
+### Fields Yahoo does not always have
+
+Checked 2026-12-20 on three symbols. Hide a field when it is missing; never show a placeholder number.
+
+| Symbol | Missing |
+|---|---|
+| ANT (stock) | P/E, dividend rate, ex-dividend date |
+| SPY (ETF) | market cap (use `totalAssets`), dividend rate, ex-dividend date |
+| AVGO.TO (CDR) | about, bid/ask size, dividend rate and yield, ex-dividend date |
 
 ### Acceptance criteria
 
 - [ ] `GET /api/market/{ticker}/details` returns real price, stats and about text for a US and a CAD (`.TO`) ticker
-- [ ] The price goes through `PriceService` — no second, uncached quote path
+- [ ] The price goes through `PriceService`, with no second, uncached quote path
 - [ ] `/market/[ticker]` shows no values from `mock-market.ts`; an unknown ticker shows a clear not-found state
+- [ ] Position card, allocation and recent activity match the imported ledger
 - [ ] Dividend panel appears only when dividend data exists
+- [ ] Recent news shows headline, source, link and relative time, and is empty (not broken) when there is none or Finnhub fails
+- [ ] A field Yahoo does not have is hidden
 
 ---
 
