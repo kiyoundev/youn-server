@@ -35,7 +35,7 @@ Quick-jump index, grouped by what part of the app each issue touches — not the
 ✅ #3, ✅ #24, 🔀 #10.1 (→#36), ✅ #10.2 (testing skipped), 🔀 #10.3 (→#36), ✅ #36, ✅ #39, ✅ #15,  ✅ #40, ✅ #41, ✅ #44, ✅ #45, ✅ #47, ✅ #48, ✅ #50, ✅ #51, ⬜ #52, ✅ #53, ✅ #54, ⬜ #56, ✅ #57, ⬜ #58, ⬜ #59, ✅ #60, ⬜ #61, ⬜ #62, ✅ #63, ⬜ #64, ⬜ #65
 
 **Stocks / Portfolio**
-✅ #4, ✅ #10.4, ⬜ #10.6, ⬜ #11, ✅ #19, ✅ #23, ✅ #30, ✅ #31, ⬜ #35, ⬜ #37, ⬜ #38, 🔀 #46 (→#69), ⬜ #69, ✅ #76, ⬜ #77, ⬜ #78, ⬜ #79
+✅ #4, ✅ #10.4, ⬜ #10.6, ⬜ #11, ✅ #19, ✅ #23, ✅ #30, ✅ #31, ⬜ #35, ⬜ #37, ⬜ #38, 🔀 #46 (→#69), ⬜ #69, ✅ #76, ⬜ #77, ⬜ #78, ⬜ #79, ⬜ #80
 
 **TradingAgents / AI Chat**
 ✅ #9, ✅ #17, ⬜ #42, ✅ #25, ⬜ #26, ⬜ #27, ⬜ #28, ⬜ #49
@@ -71,7 +71,7 @@ Quick-jump index, grouped by what part of the app each issue touches — not the
 | ✅ Done | #10.3 | ~~Price History Chart~~ | feat / AFK | ~1.5h | #10.1 |
 | ✅ Done | #10.4 | Stock Alert Alarm (Market Detail Sheet) | feat / AFK | ~2h | #36 |
 | ✅ Done | #10.5 | Navigation | feat / AFK | ~0.5h | #10.1, #10.4 |
-| ⬜ Open | #10.6 | Ticker Watchlist (Star, Persisted) | feat / AFK | ~2h | #10.4 |
+| ⬜ Open | #10.6 | Ticker Watchlist (Star, Persisted) | feat / AFK | ~3h | #10.4, #69 |
 | ⬜ Open | #11 | Analysis Results UI | feat / AFK | ~3h | #9, #10.1–#10.5 |
 | ~~❌ Removed~~ | ~~#12~~ | ~~iOS SwiftUI Token Registration App~~ | ~~feat / HITL~~ | ~~#8~~ | ~~Replaced by Pushover~~ |
 | ✅ Done | #13 | Pi Deployment + Tailscale | ops / HITL | ~3h | #8, #10.1–#10.5 |
@@ -122,6 +122,7 @@ Quick-jump index, grouped by what part of the app each issue touches — not the
 | ⬜ Open | #69 | Ticker Detail Page: Wire All Real Data (includes #46) | feat / AFK | ~8h | #19 |
 | ⬜ Open | #78 | Fetch Timeouts + Tiered Price/History Caching | feat / AFK | ~3h | None |
 | ⬜ Open | #79 | Replace Deprecated `Ticker.fast_info` | fix / AFK | ~1h | None |
+| ⬜ Open | #80 | Ticker & ETF Search: Real Results Dropdown + Symbol Check | feat / AFK | ~5.5h | #69, #10.6 |
 
 **Total estimated:** ~111.75h *(was ~61h — saved ~12h by switching to Pushover: #5 reduced 8h→2h, #12 removed 6h, #13 no longer needs APNs key setup; +6h for #21/#22 overview dashboard, +3h for #23 stock history chart, +1h for #21's services/schedules tiles, +1h for #21.5 Synology storage status API; +6h for #24 wishlist Product/Listing model split; +9.5h for #25–#28 AI chat feature; +3h for #29 frontend test suite; +1h for #34 DNS ad blocking; #10.1 (~2h) + #10.3 (~1.5h) merged into #36 (~6h) — net +2.5h for SSE backend surface: broadcast hook, streaming route, streaming proxy, frontend EventSource wiring; +4h for #37 extending SSE to stock ticks; +3h for #38 earnings calendar; +2h for #10.6 ticker watchlist, split out of #10.4 mid-implementation once the star icon was found to be the real watchlist-membership mechanism; +0.75h for #13.1 Tailscale subnet routing, split out of #13 once discovered the NAS isn't itself a Tailscale node and needs a subnet route through the Pi; +2.5h for #42 TradingAgents-on-Pi LLM provider/report migration/storage, split out of #13 once its step 8 was found to need an LLM API key that was never provisioned; +1h for #43 Tailscale HTTPS for the frontend, split out of #13 once its watchlist page was found to crash on plain HTTP — Web Locks API needs a secure context; +5h for #39/#40/#41, never added to this tracker table when written up (~1.5h + the ~2h→3h `#41` re-estimate after spec'ing its "Processing" UI state and concurrency bound in detail before implementation); +0.5h for `#40`'s own re-estimate (~30min→1h) after adding periodic browser-context recycling for long-uptime resilience, discussed before implementation)*
 
@@ -145,7 +146,7 @@ Quick-jump index, grouped by what part of the app each issue touches — not the
 | 12.5 | **#37** | Stocks/portfolio live updates via SSE (Finnhub tick broadcast) | ~4h | #36, #10.4 |
 | 14.5 | **#38** | Earnings calendar (portfolio page + ticker detail page) | ~3h | #19, #31 |
 | 13 | **#10.5** | Navigation | ~0.5h | #10.1, #10.4 |
-| 13.5 | **#10.6** | Ticker watchlist (star, persisted) | ~2h | #10.4 |
+| 13.5 | **#10.6** | Ticker watchlist (star, persisted) | ~3h | #10.4, #69 |
 | 14 | **#9** | TradingAgents integration | ~5h | #7, #8 |
 | 15 | **#11** | Analysis results UI | ~3h | #9, #10.1–#10.5 |
 | 16 | **#13** | Pi deployment + Tailscale | ~3h | #10.1–#10.5 |
@@ -348,47 +349,44 @@ Deferred out of `#36`'s scope deliberately — surfaced while grilling `#36`'s d
 ## [ ] Issue #10.6 — Ticker Watchlist (Star, Persisted)
 
 **Type:** feat / AFK
-**Estimate:** ~2h
-**Blocked by:** #10.4
+**Estimate:** ~3h *(was ~2h; +1h for the real-data tile: logo, currency, previous-close change, failed rows, re-planned 2026-12-20)*
+**Blocked by:** #10.4, #69 *(the quotes batch reuses #69's cached `.info` service)*
+**Plan:** `.plan/10.6-ticker-watchlist/`
 
 ### Why (context)
 
-Surfaced correcting `#10.4` mid-implementation (2026-08-12): `/portfolio`'s Watchlist tile was being built to read `GET /api/stockalerts`, display alert config fields (`target_price`-relative "change%"), and treat "has an active `StockAlert`" as watchlist membership. Wrong on all three counts — confirmed with the user: `/portfolio` should display **market data only** (ticker, type, current price, real % change; shares + purchase month for Holdings), never anything from the `StockAlert` response. Alert config (target price, direction, `run_analysis`) belongs exclusively on `/market/[ticker]`'s alarm-icon sheet — a separate concern from "which tickers am I tracking."
+Surfaced correcting `#10.4` mid-implementation (2026-08-12): `/portfolio`'s Watchlist tile must show **market data only**, never anything from the `StockAlert` response. Alert config belongs to `/market/[ticker]`'s alarm sheet; "which tickers am I tracking" is the star icon's job. Today the star is local `useState` seeded from mock data and the tile renders the mock `stockWatchlistData` with a fake change % against a target price. This issue makes the star real: starring a ticker is what fills the tile, with no relationship to a `StockAlert` or a `Position`.
 
-The actual watchlist-membership mechanism already exists in the UI, unwired: the star icon on `/market/[ticker]` (`page.tsx:75,138-143`) — `context.md`'s original `#10.4` planning explicitly scoped it out ("a separate, unrelated concept, not `StockAlert`-backed... stays untouched by this issue"), correctly identifying it as unrelated to alerts, but incorrectly leaving it as decorative local `useState` with no persistence. This issue makes it real: starring a ticker is what populates the Watchlist tile, full stop — no relationship to whether that ticker also happens to have a `StockAlert` or a `Position`.
+**Re-planned 2026-12-20.** The original text validated tickers with Finnhub (rejects every `.TO` ticker) and took % change from Finnhub's `dp` (US only). Both are replaced: the watchlist stores the **Yahoo symbol exactly as in the URL** (`AVGO` and `AVGO.TO` are separate entries, each with its own star), validation is a format check only (every route into a ticker page is already real data), and the tile's price comes from `PriceService` with the % change computed from Yahoo's previous close.
 
-Reachable identically from all four entry points already established in `#31` (Popular Assets, Holdings, Watchlist, nav search) — same ticker, same star state, regardless of which section you arrived from.
-
-**Naming disambiguation:** "watchlist" is already an overloaded word in this codebase — `/watchlist` (the page) is `#36`'s wishlist `Product`/`Listing` tracker, completely unrelated to stocks. This issue's `/api/watchlist` route and `StarredTicker` model are a third, adjacent use of the word, specifically for `/portfolio`'s Watchlist *tile*. Not a new collision — the tile was already informally called "Watchlist" before this issue; this just gives that name a real backend. Do not confuse `/api/watchlist` with `/api/items` (backs the actual `/watchlist` page).
+**Naming disambiguation:** `/watchlist` (the page) is `#36`'s wishlist `Product`/`Listing` tracker, unrelated to stocks. `/api/watchlist` and `StarredTicker` back only `/portfolio`'s Watchlist *tile*. Do not confuse `/api/watchlist` with `/api/items`.
 
 ### What to build
 
-**`StarredTicker` model** (new): `id`, `ticker` (unique), `created_at`. Deliberately minimal — no relationship to `StockAlert` or `Position`, no shared subscription/refcount logic (unlike `#19`'s original mistake with `Position`, this has no Finnhub WS involvement at all — starring a ticker never subscribes anything).
+**`StarredTicker` model + migration `0022`:** `id`, `ticker` (unique, upper-cased Yahoo symbol), `name` (nullable, captured when starring; used by #80's search), `created_at`. No relationship to `StockAlert` or `Position`; no Finnhub subscription.
 
-**`app/api/watchlist.py`:**
-- `GET /api/watchlist` — list all starred tickers: `[{ id, ticker, created_at }]`
-- `POST /api/watchlist` — star a ticker — body `{ ticker }` — validates via Finnhub REST (`validate_ticker()`, same pattern as `POST /api/stockalerts`/`POST /api/positions`) — 400 if invalid, 409 if already starred
-- `DELETE /api/watchlist/{id}` — unstar — 204, 404 if not found
+**`app/api/watchlist.py`:** `GET /api/watchlist` (in the order starred), `POST /api/watchlist` (`{ticker, name?}`, trimmed and upper-cased, format `^[A-Z0-9][A-Z0-9.\-]{0,14}$` else 422, 409 if already starred, no network call), `DELETE /api/watchlist/{id}` (204, 404).
 
-**`/market/[ticker]` star icon** — replace the local `useState`/mock-seed (`page.tsx:75`) with `useSWR("/api/proxy/watchlist", fetcher)`, same shared-list-plus-client-filter pattern `#10.4` uses for alerts. Click handler calls `starTicker()`/`unstarTicker()`, then `mutate("/api/proxy/watchlist")` — same mutation convention as every other write in this app.
+**`GET /api/market/quotes?tickers=...`** (max 50): per ticker, price from `PriceService`, previous close, currency and asset type from #69's cached `.info` service; `change_pct` and `change_amount` from price vs previous close. Concurrent and semaphore-bounded. Response `{ quotes: [{ticker, price, currency, change_pct, change_amount, asset_type}], failed: [{ticker, detail}] }`; one bad ticker never fails the batch.
 
-**`/portfolio`'s Watchlist tile** — reads `GET /api/proxy/watchlist` for the ticker list (membership only — `id`, `ticker`, nothing else renders from this response), then sources every row's price/% change/type from **one** batch call — `GET /api/market/quotes?tickers=AAPL,TSLA,...` (new route, `app/api/market.py` — same file `#30`/`#31` will add) — not `StockAlert.last_price`, and not N separate per-ticker requests. Internally loops the starred tickers through `get_price()` (extended to also capture Finnhub's `dp` field — percent change, already in the REST `/quote` response, currently discarded, only `c` is kept), concurrent + semaphore-bounded (same pattern as `POST /api/items`'s bulk URL probing, `api.md:52`), so the per-ticker TTL cache (`#19`) still applies underneath a single frontend round-trip. Response: `{ quotes: [{ticker, price, change_pct, asset_type}], failed: [{ticker, detail}] }` — `asset_type` (`"stock" | "etf"`) reuses `#30`'s existing field/values (`issues.md`'s `#30` section), **not** a new classification scheme; `name` deliberately omitted — not needed for this row, avoids an extra Finnhub `/stock/profile2` call per ticker that `#30`/`#31` already pay for elsewhere. Response otherwise mirrors `POST /api/items`'s existing partial-failure shape, one bad ticker doesn't fail the whole batch. Category badge is now **real** (`asset_type`), replacing `#10.4`'s hardcoded `"Stock"` — first genuine per-ticker type distinction on this tile (a starred ETF now correctly reads "ETF", not "Stock").
+**Star on `/market/[ticker]`:** reads `GET /api/proxy/watchlist`, fills when the exact upper-cased symbol is in the list; click calls star/unstar, then `mutate`; disabled while loading or in flight; 409 is treated as already starred.
 
-**Supersedes `#10.4`'s Step 2, bullet 2** (`implementation.md`, `stockWatchlistData.map(...)` → `stocks.map(...)`) — that swap should not happen as originally written. See `#10.4`'s own doc for the corrected pointer.
+**`/portfolio` Watchlist tile** (extracted to `components/tiles/watchlist-stocks-tile.tsx`): `TickerLogo`, ticker, real Stock/ETF/CDR badge, `$price CUR`, change as `+2.75% ($9.03)`, row links to `/market/{symbol}`; failed tickers show "Price unavailable"; empty state "No starred tickers yet. Star one from any ticker page."; polls every 30 s. The header "+" is unchanged here; **#80** adds the dialog behind it.
+
+**Supersedes `#10.4`'s Step 2, bullet 2** (`stockWatchlistData.map(...)` → `stocks.map(...)`); see `#10.4`'s own doc.
 
 ### Acceptance criteria
 
-- [ ] `POST /api/watchlist` stars a ticker, validates via Finnhub REST, 409 on duplicate
-- [ ] `DELETE /api/watchlist/{id}` unstars — 204, 404 if not found
-- [ ] `GET /api/watchlist` returns all starred tickers
-- [ ] Star icon on `/market/[ticker]` persists across reload (reads real data, not local state) — same fill/muted visual treatment already built, now backend-driven
-- [ ] Starring a ticker from any of the four entry points (`#31`) reflects identically regardless of which section it was starred from
-- [ ] `/portfolio`'s Watchlist tile lists exactly the starred tickers, no more, no fewer — un-starring a ticker removes its row without reload
-- [ ] Watchlist tile row displays ticker, **real** category badge (`asset_type` — Stock/ETF, not hardcoded), current price, and **real** % change (Finnhub `dp`) — confirmed not sourced from any `StockAlert` field
-- [ ] `GET /api/market/quotes?tickers=...` returns all requested tickers in one call — confirmed via network tab, not N separate requests for N starred tickers
-- [ ] A ticker that fails lookup (invalid/unreachable) appears in `failed`, not silently dropped, and doesn't block the rest of the batch
-- [ ] A ticker with an active `StockAlert` but not starred does **not** appear in the Watchlist tile; a starred ticker with no `StockAlert` at all appears normally
-- [ ] `X-API-Key` never appears in Network tab for any `/api/proxy/watchlist*` request
+- [ ] `POST /api/watchlist` stars a ticker (upper-cased, format check only), 409 on duplicate, 422 on a malformed symbol
+- [ ] `DELETE /api/watchlist/{id}` unstars (204, 404 if not found); `GET /api/watchlist` lists all starred tickers
+- [ ] The star on `/market/[ticker]` persists across reload and reads real data, same fill/muted treatment as today
+- [ ] `AVGO` and `AVGO.TO` each have their own star and their own tile row
+- [ ] The Watchlist tile lists exactly the starred tickers; un-starring removes the row without a reload
+- [ ] Rows show `TickerLogo`, ticker, real badge (`asset_type`), price in its currency and % change with dollar amount, none of it from a `StockAlert` field
+- [ ] Tile price equals Holdings' and the ticker page header's price; % change is against Yahoo's previous close
+- [ ] `GET /api/market/quotes` serves the whole tile in one call (network tab), and a failing ticker appears in `failed` without blocking the rest
+- [ ] A ticker with an active `StockAlert` but not starred is not in the tile; a starred ticker with no alert appears normally
+- [ ] `X-API-Key` never appears in the Network tab for `/api/proxy/watchlist*`
 
 ---
 
@@ -797,6 +795,60 @@ yfinance 1.9.0 (bumped in #30) warns `'Ticker.fast_info' is deprecated, use 'Tic
 - [ ] CAD price, currency and asset type match the current values for held tickers
 - [ ] The backend suite passes with no `fast_info` deprecation warning
 
+---
+
+## [ ] Issue #80 — Ticker & ETF Search: Real Results Dropdown + Symbol Check
+
+**Type:** feat / AFK
+**Estimate:** ~5.5h *(planned 2026-12-21; includes the Watchlist tile "+" dialog)*
+**Blocked by:** #69, #10.6 *(own-ticker section needs `listing_symbol` and positions `name`; the star needs the watchlist API)*
+**Plan:** `.plan/80-ticker-etf-search/`
+
+### Why (context)
+
+The search box in the top nav (every page except `/watchlist`) is a shell. Typing shows a dropdown, but its entries come from `mockTickerDirectory` (10 fixed tickers in `lib/mock-portfolio.ts`, minus the tickers in the mock watchlist), there is no backend search route, and nothing checks the symbol. Pressing Enter on a typo such as `ZZZZ` opens a ticker page with generated numbers. #31's checklist had ticked "validates the entered ticker before navigating"; it never did, and the line was corrected on 2026-12-20. #10.6 also left the Watchlist tile's "+" for this issue.
+
+### What to build
+
+- `GET /api/market/search?q=` in `app/api/market.py`: yfinance `Search` filtered to `EQUITY` / `ETF`, up to 8 results `{symbol, name, asset_type: "Stock" | "ETF" | "CDR", exchange}`. CDR = Toronto/NEO listing whose name contains "CDR" (Yahoo files CDRs under ETF). Sorted exact-symbol-first (`BRK.B` equals `BRK-B`), then Yahoo's order. 5 s timeout (#78), 10 min cache per query, failures not cached. Never calls Finnhub.
+- A shared `TickerSearch` component with two sections: **Holdings & Watchlist** (your held and starred tickers that match, local and instant, each with its full name; `name` added to `GET /api/positions` from the ledger, and to `starred_tickers`) above **Search Results** (Yahoo, minus tickers already in the first section). Each row: symbol, name, badge, exchange, and a star at the right showing watchlist membership. Debounced ~250 ms, stale responses never shown, loading / "No match for X" / error states.
+- Nav: select opens `/market/{symbol}`; the star is display-only. Enter opens the highlighted row; no results → "No match for X", no navigation; Enter waits while loading.
+- `/portfolio` Watchlist tile "+": opens a dialog with the same search; Enter or a click on a row stars it (and un-stars a starred row) without closing; Escape or a click outside closes it and returns to `/portfolio`.
+- Remove `mockTickerDirectory` and the mock `stockWatchlistData` use in `components/nav.tsx`.
+
+### Source comparison
+
+Measured 2026-12-20, one run each from the Mac:
+
+| | yfinance `Search` | Finnhub `/search` |
+|---|---|---|
+| ETFs | yes (`quoteType: ETF`) | yes (`type: ETP`) |
+| Company names | `apple` → AAPL; `shopify` → SHOP and SHOP.TO | `apple` → AAPL plus unrelated and foreign symbols; `shopify` → SHOP only |
+| Canadian listings | yes, tagged Toronto (`RY.TO`, `VFV.TO`) | partly (`RY.TO`, `RY.NE`) |
+| Noise to filter | futures, options, mutual funds, indexes, crypto (filter on `quoteType`) | foreign exchanges (`.AX`, `.BA`, `.SS`) |
+| Rate limit | unpublished | shares the key's 60 calls a minute with prices; one call returned 429 |
+| Speed | 0.07 to 0.35s | 0.04 to 0.23s |
+
+Chosen: yfinance `Search`, so typing in the box never spends the Finnhub budget.
+
+### Things to watch
+
+- Results use Yahoo's symbols (`RY.TO`). The ticker page, the history route and `PriceService` already accept them.
+- Yahoo's ranking is noisy (`avgo` returns leveraged ETFs before `AVGO.TO`) and `max_results` caps before filtering, so request 15 and cut to 8.
+- Yahoo's search is unofficial, like the screener in #30. A failure shows an error row; the own-ticker section and the rest of the nav keep working.
+
+### Acceptance criteria
+
+- [ ] Typing a company name, a ticker or an ETF name shows real matches, with a `Stock` / `ETF` / `CDR` badge and the exchange
+- [ ] Options, futures, indexes, mutual funds and crypto are not shown
+- [ ] Holdings & Watchlist section lists matching held and starred tickers with their names, above Search Results with no duplicates
+- [ ] Picking a row opens `/market/{symbol}`; an exact symbol typed sorts first
+- [ ] An unknown symbol shows "No match for X" and Enter does not navigate
+- [ ] Fast typing never shows an older query's results
+- [ ] A search failure shows an error row; the own-ticker section and the rest of the nav still work
+- [ ] Each row shows a star for watchlist membership (display-only in the nav)
+- [ ] The Watchlist tile's "+" opens a dialog; Enter or a click stars or un-stars a row without closing it, Escape or an outside click closes it, and the tile updates
+- [ ] `mockTickerDirectory` and the mock watchlist use in `nav.tsx` are gone
 ---
 
 ## Group 9 — AI Chat

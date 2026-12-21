@@ -1330,7 +1330,7 @@ A separate chart component (rather than extending #23's `StockHistoryChart` with
 - [x] `RecentActivityPanel` renders only when `Activity` rows (#33) exist for the ticker, independent of whether a current `Position` exists (fully-sold tickers still show history)
 - [x] `RecentActivityCard` expands/collapses per row and renders the approximated fields per the gap table above, without fabricating data the CSV doesn't provide
 - [x] Popular Assets' "View Details", each Holdings row, and each Watchlist row all navigate to `/market/{ticker}`
-- [x] `Nav`'s ticker search validates the entered ticker via `validate_ticker` before navigating; shows an error rather than navigating on an invalid symbol (currently navigates unconditionally)
+- [ ] `Nav`'s ticker search validates the entered ticker before navigating; shows an error rather than navigating on an invalid symbol — **not done** (corrected 2026-12-20; tracked in #80)
 - [x] `MarketDetailChart` presets (`1D`–`10Y`) fetch and render correctly, independent of #23's `StockHistoryChart`
 - [x] "Notify me" creates a `StockAlert` for the viewed ticker via `POST /api/stockalerts`, `run_analysis` toggle included
 - [x] `get_market_details()` results are cached in-memory (~30-60s) — confirmed via two near-simultaneous requests for the same ticker producing only one `Ticker(ticker).info` call
